@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UPS MaxiCode Decoder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--line:#2d3748;--text:#e6edf3;--dim:#8b949e;
+  --ups:#ffb500;--brown:#4b2e1a;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--accent:#58a6ff;--cyan:#39d0d8;--mag:#d2a8ff;
+  --mono:Consolas,"Cascadia Mono","Courier New",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:linear-gradient(90deg,#351c0b,#4b2e1a 40%,#161b22);border-bottom:3px solid var(--ups)}
+header .logo{width:38px;height:38px;border-radius:7px;background:var(--ups);color:#351c0b;font-weight:900;display:grid;place-items:center;font-size:13px;letter-spacing:.5px}
+header h1{font-size:18px;margin:0;letter-spacing:2px;font-weight:700}
+header .sub{color:#d8c3a5;font-size:12px}
+header .led{margin-left:auto;display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:13px}
+.dot{width:12px;height:12px;border-radius:50%;background:#555;box-shadow:0 0 0 2px #0003}
+.dot.ok{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}.dot.busy{background:var(--warn);animation:blink .6s infinite}
+@keyframes blink{50%{opacity:.3}}
+main{padding:14px 18px;display:grid;grid-template-columns:minmax(360px,44%) 1fr;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.panel>h2{margin:0;padding:8px 12px;font-size:12px;letter-spacing:1.5px;color:var(--dim);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.panel>h2 .right{margin-left:auto;display:flex;gap:6px}
+#drop{margin:12px;border:2px dashed #3d4a5c;border-radius:10px;padding:22px;text-align:center;color:var(--dim);cursor:pointer;transition:.15s}
+#drop.hover{border-color:var(--ups);background:#ffb5000d;color:var(--text)}
+#drop b{color:var(--text)}
+#drop small{display:block;margin-top:6px}
+.btn{background:#21262d;border:1px solid #363b42;color:var(--text);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.on{background:#1f3a5f;border-color:var(--accent)}
+#viewWrap{position:relative;margin:0 12px 12px;background:#000;border-radius:8px;overflow:hidden;min-height:120px}
+#view{display:block;width:100%;height:auto;image-rendering:auto}
+#viewInfo{padding:0 12px 10px;color:var(--dim);font-size:12px;font-family:var(--mono)}
+.toggles{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+/* sorter display */
+#sorter{padding:12px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:62px;cursor:default;transition:.12s}
+.tile:hover,.tile.hl{border-color:var(--ups);box-shadow:0 0 0 1px var(--ups) inset}
+.tile .k{font-size:10.5px;letter-spacing:1.2px;color:var(--dim);text-transform:uppercase}
+.tile .v{font-family:var(--mono);font-size:22px;font-weight:700;word-break:break-all}
+.tile .m{font-size:12px;color:#c9d1d9}
+.tile.big .v{font-size:34px;color:var(--ups)}
+.span2{grid-column:span 2}.span3{grid-column:span 3}.span4{grid-column:span 4}.span6{grid-column:span 6}
+.statusbar{grid-column:span 6;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;font-family:var(--mono);font-size:15px;font-weight:700;letter-spacing:1px}
+.statusbar.ok{background:#0f2e1a;border:1px solid #238636;color:#7ee787}
+.statusbar.bad{background:#3a1215;border:1px solid #da3633;color:#ffa198}
+.statusbar .meta{margin-left:auto;font-weight:400;font-size:12px;color:#c9d1d9;letter-spacing:0}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;font-family:var(--mono)}
+.badge.ok{background:#238636;color:#fff}.badge.bad{background:#da3633;color:#fff}.badge.warn{background:#9e6a03;color:#fff}
+.empty{padding:30px;text-align:center;color:var(--dim)}
+/* tabs */
+#detail{grid-column:1/-1}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tab{padding:7px 14px;border-radius:7px 7px 0 0;cursor:pointer;color:var(--dim);font-size:13px;border:1px solid transparent;border-bottom:none}
+.tab.on{background:var(--panel2);color:var(--text);border-color:var(--line)}
+.tabbody{display:none;padding:12px;background:var(--panel2);max-height:640px;overflow:auto}
+.tabbody.on{display:block}
+/* data stream chips */
+.stream{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono)}
+.chip{min-width:22px;padding:3px 5px 2px;text-align:center;border-radius:4px;background:#2b3340;border-bottom:3px solid var(--c,#555);cursor:pointer;font-size:15px;line-height:1.2}
+.chip .i{display:block;font-size:9px;color:var(--dim)}
+.chip.ctl{background:#3b2a52;color:#e2c5ff;font-size:12px;font-weight:700}
+.chip.hl{outline:2px solid var(--ups);background:#4a3a10}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 0 4px;font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.legend i{width:12px;height:12px;border-radius:3px;background:var(--c)}
+pre.raw{font-family:var(--mono);background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap;word-break:break-all;margin:8px 0}
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{position:sticky;top:-12px;background:var(--panel2);color:var(--dim);font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+td.mono,.mono{font-family:var(--mono)}
+tr.hl td{background:#4a3a1033}
+tr.k-function td.out,tr.k-eci td.out,tr.k-append td.out{color:var(--mag)}
+tr.k-primary td.out,tr.k-primary-sep td.out{color:var(--ups)}
+tr.k-pad td{color:var(--dim)}
+tr:hover td{background:#ffffff08}
+/* codewords */
+.cwgrid{display:grid;grid-template-columns:repeat(12,minmax(58px,1fr));gap:4px}
+.cw{border-radius:5px;padding:3px 5px;background:#243042;border-left:4px solid var(--c);font-family:var(--mono);cursor:pointer;position:relative}
+.cw .n{font-size:9px;color:var(--dim)}.cw .v{font-size:16px;font-weight:700}.cw .b{font-size:10px;color:#9fb0c3;letter-spacing:.5px}
+.cw.ecc{background:#1b222c;opacity:.85}
+.cw.fix{outline:2px solid var(--bad)}
+.cw.fix .r{font-size:9px;color:#ffa198}
+.cw.hl{outline:3px solid var(--ups);z-index:1}
+.cwlegend{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px;font-size:12px}
+.cwlegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+/* symbol map */
+#symsvg{width:100%;max-width:760px;display:block;margin:auto;background:#fff;border-radius:6px}
+#symsvg polygon{stroke:#0000;stroke-width:.06}
+#symsvg polygon.d{fill:#111}
+#symsvg polygon.l{fill:#f4f4f4}
+#symsvg polygon.l.pri{fill:#fff3d1}
+#symsvg polygon.d.pri{fill:#5a3b00}
+#symsvg polygon.fx.d{fill:#7b2cbf}#symsvg polygon.fx.l{fill:#ead7ff}
+#symsvg polygon.flip{stroke:#f00;stroke-width:.14}
+#symsvg polygon.hl{stroke:#ff9900;stroke-width:.2}
+#symsvg polygon:hover{stroke:#09f;stroke-width:.18}
+.tip{position:fixed;pointer-events:none;background:#0b0f14ee;border:1px solid var(--ups);border-radius:6px;padding:6px 9px;font:12px var(--mono);color:var(--text);z-index:99;display:none;max-width:420px;white-space:pre}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.note{color:var(--dim);font-size:12px;margin:6px 0}
+textarea{width:100%;min-height:70px;background:#0b0f14;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font-family:var(--mono)}
+#log{font-family:var(--mono);font-size:12px;white-space:pre;color:#9fb0c3}
+.symtabs{display:flex;gap:6px;padding:8px 12px 0}
+.warnbox{margin:0 12px 10px;padding:8px 10px;border-radius:6px;background:#3d2e00;border:1px solid #9e6a03;color:#f2cc60;font-size:12px}
+@media(max-width:1100px){main{grid-template-columns:1fr}#sorter{grid-template-columns:repeat(2,1fr)}.span3,.span4,.span6,.statusbar{grid-column:span 2}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">MAXI</div>
+  <div>
+    <h1>UPS MAXICODE DECODER</h1>
+    <div class="sub">ISO/IEC 16023 · Structured Carrier Message · runs locally on this PC – nothing is uploaded to the internet</div>
+  </div>
+  <div class="led"><span class="dot" id="led"></span><span id="ledText">READY</span></div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Scanner input <span class="right">
+      <button class="btn" id="btnSample">Load sample</button><button class="btn" id="btnFit">Fit</button><button class="btn" id="btnZoom">Zoom symbol</button>
+    </span></h2>
+    <div id="drop">
+      <b>Drop a MaxiCode image here</b>, click to choose a file, or press <b>Ctrl+V</b> to paste a screenshot
+      <small>PNG · JPG · BMP · GIF · TIFF · WebP – photos, scans and label screenshots</small>
+      <input type="file" id="file" accept="image/*,.tif,.tiff" hidden>
+    </div>
+    <div class="toggles" id="toggles"></div>
+    <div id="viewWrap"><canvas id="view" width="10" height="10"></canvas></div>
+    <div id="viewInfo"></div>
+    <div class="note" style="padding:0 12px 12px">
+      Or analyse a raw scanner string (use &lt;RS&gt; &lt;GS&gt; &lt;EOT&gt;, \x1d, ^029 or real control characters):
+      <textarea id="rawText" placeholder="[)>&lt;RS&gt;01&lt;GS&gt;96152382802&lt;GS&gt;840&lt;GS&gt;001&lt;GS&gt;1Z00004951&lt;GS&gt;UPSN&lt;GS&gt;06X610&lt;GS&gt;159&lt;GS&gt;1234567&lt;GS&gt;1/1&lt;GS&gt;&lt;GS&gt;Y&lt;GS&gt;634 ALPHA DR&lt;GS&gt;PITTSBURGH&lt;GS&gt;PA&lt;RS&gt;&lt;EOT&gt;"></textarea>
+      <button class="btn" id="btnText" style="margin-top:6px">Analyse text</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Sorter display <span class="right"><button class="btn" id="btnCopy">Copy data</button><button class="btn" id="btnCopyVis">Copy visible</button><button class="btn" id="btnJson">Save JSON</button></span></h2>
+    <div class="symtabs" id="symtabs"></div>
+    <div id="sorter"><div class="empty span6">Waiting for a symbol…</div></div>
+    <div id="warns"></div>
+  </section>
+
+  <section class="panel" id="detail">
+    <div class="tabs" id="tabs"></div>
+    <div class="tabbody" data-tab="Data stream" id="tStream"></div>
+    <div class="tabbody" data-tab="Character trace" id="tChars"></div>
+    <div class="tabbody" data-tab="Codewords &amp; Reed-Solomon" id="tCw"></div>
+    <div class="tabbody" data-tab="Symbol map" id="tMap"></div>
+    <div class="tabbody" data-tab="Primary message bits" id="tBits"></div>
+    <div class="tabbody" data-tab="Machine log" id="tLog"><div id="log"></div></div>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const CTRL = {0:"NUL",1:"SOH",2:"STX",3:"ETX",4:"EOT",5:"ENQ",6:"ACK",7:"BEL",8:"BS",9:"HT",10:"LF",11:"VT",12:"FF",13:"CR",14:"SO",15:"SI",16:"DLE",17:"DC1",18:"DC2",19:"DC3",20:"DC4",21:"NAK",22:"SYN",23:"ETB",24:"CAN",25:"EM",26:"SUB",27:"ESC",28:"FS",29:"GS",30:"RS",31:"US",127:"DEL"};
+const ctlName = ch => CTRL[ch.charCodeAt(0)] || null;
+
+let state = { resp:null, sym:null, symIdx:0, img:null, imgW:0, imgH:0, zoom:false, hl:new Set(), hlField:null, text:null };
+const show = { modules:true, flips:true, finder:true, grid:true, fixed:true };
+
+// ---------- tabs ----------
+(function initTabs(){
+  const tabs = $("#tabs");
+  document.querySelectorAll(".tabbody").forEach((b,i) => {
+    const t = document.createElement("div");
+    t.className = "tab" + (i===0?" on":""); t.textContent = b.dataset.tab.replace("&amp;","&");
+    if (i===0) b.classList.add("on");
+    t.onclick = () => { document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on")); document.querySelectorAll(".tabbody").forEach(x=>x.classList.remove("on")); t.classList.add("on"); b.classList.add("on"); };
+    tabs.appendChild(t);
+  });
+  const tg = $("#toggles");
+  [["modules","Module samples"],["flips","RS-corrected modules"],["fixed","Orientation modules"],["finder","Finder edges"],["grid","Symbol outline"]].forEach(([k,l]) => {
+    const b = document.createElement("button"); b.className = "btn on"; b.textContent = l;
+    b.onclick = () => { show[k] = !show[k]; b.classList.toggle("on", show[k]); draw(); };
+    tg.appendChild(b);
+  });
+})();
+
+// ---------- input ----------
+const drop = $("#drop"), fileIn = $("#file");
+drop.onclick = () => fileIn.click();
+fileIn.onchange = () => fileIn.files[0] && decodeFile(fileIn.files[0]);
+["dragenter","dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("hover"); }));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("hover"); }));
+drop.addEventListener("drop", ev => { const f = ev.dataTransfer.files[0]; if (f) decodeFile(f); });
+window.addEventListener("paste", ev => {
+  if (document.activeElement === $("#rawText")) return;
+  for (const it of ev.clipboardData.items) if (it.type.startsWith("image/")) { decodeFile(it.getAsFile()); ev.preventDefault(); return; }
+});
+$("#btnText").onclick = analyseText;
+$("#btnSample").onclick = async () => { const b = await (await fetch("sample.png")).blob(); decodeFile(new File([b], "sample.png", { type:"image/png" })); };
+$("#btnFit").onclick = () => { state.zoom = false; draw(); };
+$("#btnZoom").onclick = () => { state.zoom = true; draw(); };
+$("#btnCopy").onclick = () => copy(currentText(), "data");
+$("#btnCopyVis").onclick = () => copy(visible(currentText()), "visible text");
+$("#btnJson").onclick = () => {
+  if (!state.resp) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state.resp, null, 2)], {type:"application/json"}));
+  a.download = "maxicode-decode.json"; a.click();
+};
+function currentText(){ return state.sym?.decode?.message?.text ?? state.text?.message?.text ?? ""; }
+function visible(t){ return [...t].map(c => ctlName(c) ? `<${ctlName(c)}>` : c).join(""); }
+async function copy(t, what){ if (!t) return; await navigator.clipboard.writeText(t); led("busy", "COPIED " + what.toUpperCase()); setTimeout(()=>led(state.sym?.success?"ok":"bad", state.sym?.success?"READ OK":"NO READ"), 900); }
+
+function led(cls, text){ $("#led").className = "dot " + cls; $("#ledText").textContent = text; }
+
+async function decodeFile(file){
+  led("busy", "DECODING…");
+  let bmp = null;
+  try { bmp = await createImageBitmap(file); } catch { bmp = null; }
+  const fd = new FormData(); fd.append("image", file, file.name || "pasted.png");
+  if (!bmp) fd.append("preview", "1");
+  let resp;
+  try { resp = await (await fetch("/api/decode", { method:"POST", body:fd })).json(); }
+  catch (e) { led("bad", "SERVER ERROR"); alert("Decoder service not reachable: " + e); return; }
+  if (!bmp && resp.preview) { const im = new Image(); im.src = resp.preview; await im.decode(); bmp = await createImageBitmap(im); }
+  state = { ...state, resp, img:bmp, text:null, symIdx:0, zoom:true, hl:new Set(), hlField:null };
+  if (resp.error && !resp.result) { led("bad", "UNREADABLE FILE"); $("#sorter").innerHTML = `<div class="empty span6">${esc(resp.error)}</div>`; return; }
+  renderAll();
+}
+
+async function analyseText(){
+  const text = $("#rawText").value; if (!text.trim()) return;
+  const r = await (await fetch("/api/text", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text}) })).json();
+  state = { ...state, resp:null, sym:null, text:r, img:null, hl:new Set(), hlField:null };
+  led("ok", "TEXT ANALYSED");
+  $("#symtabs").innerHTML = ""; $("#viewInfo").textContent = "";
+  const c = $("#view"); c.width = 10; c.height = 10;
+  renderSorter(r.ups, r.message, null);
+  renderStream(r.message, r.ups);
+  renderChars(r.message);
+  $("#tCw").innerHTML = `<div class="note">No symbol – codewords are only available when an image is decoded.</div>`;
+  $("#tMap").innerHTML = `<div class="note">No symbol – decode an image to see the module map.</div>`;
+  $("#tBits").innerHTML = `<div class="note">No symbol.</div>`;
+  $("#log").textContent = "";
+}
+
+// ---------- render ----------
+function renderAll(){
+  const res = state.resp.result;
+  const syms = res?.symbols ?? [];
+  $("#symtabs").innerHTML = syms.length > 1 ? syms.map((s,i) => `<button class="btn ${i===state.symIdx?"on":""}" data-i="${i}">Symbol ${s.index} ${s.success?"✔":"✖"}</button>`).join("") : "";
+  $("#symtabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.symIdx = +b.dataset.i; state.hl = new Set(); renderAll(); });
+  state.sym = syms[state.symIdx] ?? null;
+  const s = state.sym;
+  led(s?.success ? "ok" : "bad", s?.success ? "READ OK" : "NO READ");
+  $("#log").textContent = (res?.log ?? []).join("\n") + (res ? `\n\nTotal ${res.elapsedMs} ms` : "");
+  $("#viewInfo").textContent = res ? `${state.resp.fileName || "image"} · ${res.imageWidth}×${res.imageHeight}px` + (s ? ` · module ${s.detection.modulePx}px · rotation ${s.detection.rotationDeg}°${s.detection.mirrored?" · mirrored":""} · ${s.detection.strategy}` : "") : "";
+  const msg = s?.decode?.message;
+  renderSorter(s?.ups, msg, s);
+  renderStream(msg, s?.ups);
+  renderChars(msg);
+  renderCodewords(s);
+  renderMap(s);
+  renderBits(msg);
+  draw();
+}
+
+const FIELD_COLORS = ["#ffb500","#58a6ff","#3fb950","#ff7b72","#d2a8ff","#39d0d8","#f778ba","#e3b341","#79c0ff","#56d364","#ffa657","#a5d6ff","#bc8cff","#7ee787","#ff9bce","#9ecbff"];
+const fieldColor = (() => { const m = new Map(); return name => { if (!name) return "#555"; if (!m.has(name)) m.set(name, FIELD_COLORS[m.size % FIELD_COLORS.length]); return m.get(name); }; })();
+
+function tile(cls, k, v, m, field){ return `<div class="tile ${cls}" data-field="${esc(field||"")}"><div class="k">${esc(k)}</div><div class="v">${v}</div>${m?`<div class="m">${m}</div>`:""}</div>`; }
+
+function renderSorter(ups, msg, s){
+  const el = $("#sorter"); let h = "";
+  if (s) {
+    const d = s.decode;
+    h += `<div class="statusbar ${s.success?"ok":"bad"}">${s.success?"■ READ OK":"■ NO READ"} <span style="font-weight:400">${esc(s.status)}</span>
+      <span class="meta">${esc(d?.modeName ?? "")}${d ? ` · RS ${d.blocks.map(b=>`${b.errorsCorrected}/${b.capacity}`).join(" · ")}` : ""}</span></div>`;
+  }
+  const F = k => ups?.fields?.find(f => f.key === k);
+  if (ups && F("postal")) {
+    const v = (k, fallback="—") => { const f = F(k); return f ? (f.visible === "" ? "<span style='color:var(--dim)'>(empty)</span>" : esc(f.visible)) : fallback; };
+    const m = k => esc(F(k)?.meaning ?? "");
+    h += tile("big span2", "Postal code", v("postal"), m("postal"), F("postal")?.name);
+    h += tile("big span2", "Country", v("country"), m("country"), F("country")?.name);
+    h += tile("big span2", "Class of service", v("service"), m("service"), F("service")?.name);
+    if (F("tracking")) {
+      let tm = m("tracking");
+      if (ups.trackingFull) tm = `<span class="mono" style="font-size:16px">${esc(ups.trackingFull)}</span> <span class="badge ${ups.trackingCheckOk?"ok":"warn"}">${ups.trackingCheckOk?"CHECK DIGIT OK":"CHECK ?"}</span><br>${esc(ups.trackingNote||"")}`;
+      h += tile("span3", "Tracking number", v("tracking"), tm, F("tracking")?.name);
+    }
+    if (F("scac")) h += tile("", "Carrier (SCAC)", v("scac"), m("scac"), F("scac")?.name);
+    if (F("shipper")) h += tile("span2", "Shipper account", v("shipper"), m("shipper"), F("shipper")?.name);
+    if (F("package")) h += tile("", "Package", v("package"), m("package"), F("package")?.name);
+    if (F("weight")) h += tile("", "Weight", v("weight"), m("weight"), F("weight")?.name);
+    if (F("pickupDay")) h += tile("span2", "Pickup day", v("pickupDay"), m("pickupDay"), F("pickupDay")?.name);
+    if (F("addrValid")) h += tile("", "Addr. validated", v("addrValid"), m("addrValid"), F("addrValid")?.name);
+    if (F("shipmentId")) h += tile("", "Shipment ID", v("shipmentId"), "", F("shipmentId")?.name);
+    if (F("street") || F("city") || F("state"))
+      h += tile("span6", "Ship-to address", `${v("street","")}<br>${v("city","")} ${v("state","")}`, "", F("city")?.name);
+    ups.fields.filter(f => f.key.startsWith("extra") || f.key === "secondary").forEach(f => h += tile("span6", f.name, esc(f.visible), esc(f.meaning), f.name));
+    if (ups.summary) h += `<div class="span6 note">${esc(ups.summary)}</div>`;
+  } else if (msg) {
+    h += tile("span6", "Message", `<span style="font-size:18px">${esc(msg.visible)}</span>`, esc(ups?.summary ?? ""), "");
+    if (msg.appendCount) h += tile("span2", "Structured append", `${msg.appendIndex+1} / ${msg.appendCount}`, "symbol in sequence", "");
+    if (msg.ecis?.length) h += tile("span2", "ECI", msg.ecis.join(", "), "character set switches", "");
+  } else if (s && s.decode?.message?.primary) {
+    const p = s.decode.message.primary;
+    h += tile("big span2", "Postal code", esc(p.postalCode), "from primary message", "");
+    h += tile("big span2", "Country", esc(p.country), "", "");
+    h += tile("big span2", "Class of service", esc(p.serviceClass), "", "");
+  } else if (!s) {
+    h += `<div class="empty span6">Waiting for a symbol…</div>`;
+  } else {
+    h += `<div class="empty span6">${esc(state.resp?.result?.error ?? "No data")}</div>`;
+  }
+  el.innerHTML = h;
+  el.querySelectorAll(".tile[data-field]").forEach(t => {
+    t.onmouseenter = () => t.dataset.field && highlightField(t.dataset.field);
+    t.onmouseleave = () => highlightField(null);
+  });
+  $("#warns").innerHTML = (ups?.warnings ?? []).map(w => `<div class="warnbox">⚠ ${esc(w)}</div>`).join("");
+}
+
+function renderStream(msg, ups){
+  const el = $("#tStream");
+  if (!msg?.text && !msg?.chars?.length) { el.innerHTML = `<div class="note">${msg?.primary ? "Only the primary message could be recovered." : "No data."}</div>`; return; }
+  const text = msg.text ?? "";
+  const fieldAt = i => ups?.fields?.find(f => f.start <= i && i < f.start + Math.max(1, f.length));
+  const charAt = i => msg.chars.find(c => c.outStart >= 0 && c.outStart <= i && i < c.outStart + c.output.length);
+  let h = `<div class="note">Every character of the decoded message, coloured by field. Hover a character to see which codewords and modules produced it.</div><div class="stream">`;
+  [...text].forEach((ch, i) => {
+    const f = fieldAt(i), n = ctlName(ch), c = charAt(i);
+    h += `<span class="chip ${n?"ctl":""}" style="--c:${fieldColor(f?.name)}" data-pos="${i}" data-cw="${c ? c.codewords.join(",") : ""}">${n ? "&lt;"+n+"&gt;" : (ch === " " ? "␣" : esc(ch))}<span class="i">${i}</span></span>`;
+  });
+  h += `</div><div class="legend">`;
+  (ups?.fields ?? []).forEach(f => h += `<span data-field="${esc(f.name)}"><i style="--c:${fieldColor(f.name)}"></i>${esc(f.name)}</span>`);
+  h += `</div>
+  <div class="grid2"><div><div class="note">Raw (visible control characters)</div><pre class="raw">${esc(msg.visible)}</pre></div>
+  <div><div class="note">Bytes (hex)</div><pre class="raw">${esc(msg.rawHex || msg.hex)}</pre></div></div>`;
+  if (ups?.fields?.length) {
+    h += `<table><tr><th>Field</th><th>Value</th><th>Meaning</th><th>Pos</th></tr>`;
+    ups.fields.forEach(f => h += `<tr data-field="${esc(f.name)}"><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${fieldColor(f.name)};margin-right:6px"></i>${esc(f.name)}</td><td class="mono">${f.visible===""?"<span style='color:var(--dim)'>(empty)</span>":esc(f.visible)}</td><td>${esc(f.meaning)}</td><td class="mono">${f.start}${f.length>1?"–"+(f.start+f.length-1):""}</td></tr>`);
+    h += `</table>`;
+  }
+  el.innerHTML = h;
+  el.querySelectorAll(".chip").forEach(c => {
+    c.onmouseenter = ev => { highlightCw(c.dataset.cw); tipShow(ev, chipTip(+c.dataset.pos, msg, ups)); };
+    c.onmousemove = tipMove; c.onmouseleave = () => { highlightCw(""); tipHide(); };
+  });
+  el.querySelectorAll("[data-field]").forEach(x => { x.onmouseenter = () => highlightField(x.dataset.field); x.onmouseleave = () => highlightField(null); });
+}
+
+function chipTip(pos, msg, ups){
+  const ch = msg.text[pos], c = msg.chars.find(c => c.outStart >= 0 && c.outStart <= pos && pos < c.outStart + c.output.length);
+  const f = ups?.fields?.find(f => f.start <= pos && pos < f.start + Math.max(1,f.length));
+  let s = `position ${pos}: ${ctlName(ch) ? "<"+ctlName(ch)+">" : "'"+ch+"'"}  U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}\n`;
+  if (f) s += `field: ${f.name}\n`;
+  if (c) s += c.codewords.length ? `codeword ${c.codewords.join(", ")} = ${c.values.join(", ")}  (code set ${c.set})\n${c.note}` : `${c.note}`;
+  return s;
+}
+
+function renderChars(msg){
+  const el = $("#tChars");
+  if (!msg?.chars?.length) { el.innerHTML = `<div class="note">No character data.</div>`; return; }
+  let h = `<div class="note">How the decoder walked through the data codewords: every codeword is looked up in the active code set (A–E); shifts, latches, numeric shift (NS) and ECI change how the following codewords are read.</div>
+  <table><tr><th>#</th><th>Codeword</th><th>Value</th><th>Binary</th><th>Set</th><th>Output</th><th>Field</th><th>Meaning</th></tr>`;
+  msg.chars.forEach(c => {
+    const many = c.codewords.length > 6;
+    const cws = many ? `${c.codewords[0]} … ${c.codewords[c.codewords.length-1]}` : c.codewords.join(", ");
+    const vals = many ? `${c.values.length} codewords` : c.values.join(", ");
+    const bins = many ? "" : c.values.map(v => v.toString(2).padStart(6,"0")).join(" ");
+    h += `<tr class="k-${c.kind}" data-cw="${c.codewords.join(",")}"><td class="mono">${c.seq}</td><td class="mono">${esc(cws||"—")}</td><td class="mono">${esc(vals||"—")}</td><td class="mono" style="color:#9fb0c3">${bins}</td><td class="mono">${esc(c.set)}</td><td class="mono out" style="font-weight:700">${esc(c.display)}</td><td>${c.field?`<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${fieldColor(c.field)};margin-right:5px"></i>`+esc(c.field):""}</td><td>${esc(c.note)}</td></tr>`;
+  });
+  el.innerHTML = h + `</table>`;
+  el.querySelectorAll("tr[data-cw]").forEach(r => { r.onmouseenter = () => { highlightCw(r.dataset.cw); r.classList.add("hl"); }; r.onmouseleave = () => { highlightCw(""); r.classList.remove("hl"); }; });
+}
+
+const BLOCK_COLORS = { "Primary":"#ffb500", "Secondary-Even":"#58a6ff", "Secondary-Odd":"#39d0d8" };
+function renderCodewords(s){
+  const el = $("#tCw"), d = s?.decode;
+  if (!d?.codewordInfos?.length) { el.innerHTML = `<div class="note">No codewords.</div>`; return; }
+  let h = `<table style="margin-bottom:12px"><tr><th>Reed-Solomon block</th><th>Data</th><th>ECC</th><th>Errors corrected</th><th>Result</th><th>Corrected codewords</th></tr>`;
+  d.blocks.forEach(b => h += `<tr><td>${esc(b.name)}</td><td class="mono">${b.dataCodewords}</td><td class="mono">${b.eccCodewords}</td><td class="mono">${b.errorsCorrected} of max ${b.capacity}</td><td><span class="badge ${b.ok?(b.errorsCorrected?"warn":"ok"):"bad"}">${b.ok?(b.errorsCorrected?"CORRECTED":"CLEAN"):"FAILED"}</span></td><td class="mono">${b.correctedCodewords.join(", ")}</td></tr>`);
+  h += `</table><div class="cwlegend">
+    <span><i style="background:#ffb500"></i>Primary message (EEC, cw 0–19)</span><span><i style="background:#58a6ff"></i>Secondary even block</span><span><i style="background:#39d0d8"></i>Secondary odd block</span>
+    <span><i style="background:#1b222c;border:1px solid #555"></i>error-correction codeword</span><span><i style="outline:2px solid var(--bad)"></i>corrected by Reed-Solomon (raw → fixed)</span></div><div class="cwgrid">`;
+  d.codewordInfos.forEach(c => {
+    h += `<div class="cw ${c.isEcc?"ecc":""} ${c.corrected?"fix":""}" style="--c:${BLOCK_COLORS[c.block]||"#555"}" data-i="${c.index}"><div class="n">#${c.index}${c.isEcc?" ECC":""}</div><div class="v">${c.value}</div><div class="b">${c.binary}</div>${c.corrected?`<div class="r">raw ${c.raw} (${c.rawBinary})</div>`:""}</div>`;
+  });
+  el.innerHTML = h + `</div><div class="note">Each codeword is 6 bits (0–63) spread over 6 hexagon modules. Mode = low 4 bits of codeword 0 → ${esc(d.modeName)}.</div>`;
+  el.querySelectorAll(".cw").forEach(c => {
+    c.onmouseenter = ev => { highlightCw(c.dataset.i); tipShow(ev, cwTip(+c.dataset.i, d)); };
+    c.onmousemove = tipMove; c.onmouseleave = () => { highlightCw(""); tipHide(); };
+  });
+}
+function cwTip(i, d){
+  const c = d.codewordInfos[i];
+  const ch = d.message?.chars?.find(x => x.codewords.includes(i));
+  return `codeword ${i}  (${c.block}${c.isEcc?", ECC":", data"})\nvalue ${c.value} = ${c.binary}` + (c.corrected?`\nread as ${c.raw} = ${c.rawBinary} → corrected`:"") + (ch?`\nused for: ${ch.display}  (${ch.note})`:"");
+}
+
+function renderMap(s){
+  const el = $("#tMap");
+  if (!s?.modules?.length) { el.innerHTML = `<div class="note">No module data.</div>`; return; }
+  const R = 0.5, H = 0.866;
+  const hex = (cx, cy) => { const r = 0.577; let p = []; for (let k=0;k<6;k++){ const a = Math.PI/180*(60*k-90); p.push((cx+r*Math.cos(a)).toFixed(3)+","+(cy+r*Math.sin(a)).toFixed(3)); } return p.join(" "); };
+  let h = `<div class="note">The symbol as the machine read it (33 rows × 30 columns of hexagons), redrawn upright. Gold tint = primary message (postal code, country, service), purple = fixed orientation modules, red outline = module flipped by error correction. Hover a hexagon.</div>
+    <svg id="symsvg" viewBox="-0.8 -0.9 31.6 29.5">`;
+  const pri = d => d >= 0 && d < 20;
+  s.modules.forEach((m, i) => {
+    const cx = m.col + 0.5 * (m.row & 1) + 0.5, cy = m.row * H + 0.5;
+    const cls = [m.dark?"d":"l", m.kind!=="data"?"fx":"", m.codeword>=0&&pri(m.codeword)?"pri":"", m.flipped?"flip":""].join(" ");
+    h += `<polygon points="${hex(cx,cy)}" class="${cls}" data-i="${i}" data-cw="${m.codeword}"/>`;
+  });
+  const ccx = 14 + 0.5, ccy = 16 * H + 0.5;
+  [[4.5,"#111"],[3.716,"#fff"],[2.931,"#111"],[2.146,"#fff"],[1.362,"#111"],[0.577,"#fff"]].forEach(([r,c]) => h += `<circle cx="${ccx}" cy="${ccy}" r="${r}" fill="${c}"/>`);
+  el.innerHTML = h + `</svg>`;
+  el.querySelectorAll("polygon").forEach(p => {
+    p.onmouseenter = ev => { const m = s.modules[+p.dataset.i]; highlightCw(m.codeword >= 0 ? String(m.codeword) : ""); tipShow(ev, modTip(m, s)); };
+    p.onmousemove = tipMove; p.onmouseleave = () => { highlightCw(""); tipHide(); };
+  });
+}
+function modTip(m, s){
+  let t = `row ${m.row}, column ${m.col}\nread: ${m.dark?"DARK (1)":"LIGHT (0)"}   grey value ${m.value}   threshold ${s.detection.threshold}\nimage position (${m.x}, ${m.y}) px`;
+  if (m.kind !== "data") t += `\nfixed orientation module (${m.kind === "fixed-dark" ? "always dark" : "always light"})`;
+  else t += `\nbit ${m.bit} → codeword ${m.codeword}, bit ${m.bitInCodeword} (value ${1<<m.bitInCodeword})`;
+  if (m.flipped) t += `\n⚠ misread – corrected by Reed-Solomon`;
+  return t;
+}
+
+function renderBits(msg){
+  const el = $("#tBits"), p = msg?.primary;
+  if (!p) { el.innerHTML = `<div class="note">The primary-message bit fields exist only in modes 2 and 3 (structured carrier message).</div>`; return; }
+  let h = `<div class="note">Modes 2/3 pack postal code, country and class of service as binary numbers into primary codewords 0–9 (60 bits). Bit numbers are 1-based: bit 1 = most significant bit of codeword 0.</div>
+    <table><tr><th>Field</th><th>Bit positions (MSB → LSB)</th><th>Bits</th><th>Value</th><th>Result</th></tr>`;
+  p.fields.forEach(f => h += `<tr><td>${esc(f.name)}</td><td class="mono" style="font-size:11px">${f.bits.join(" ")}</td><td class="mono">${f.binary}</td><td class="mono">${f.value}</td><td class="mono" style="font-weight:700;color:var(--ups)">${esc(f.text)}</td></tr>`);
+  el.innerHTML = h + `</table>`;
+}
+
+// ---------- highlight ----------
+function highlightCw(list){
+  state.hl = new Set(String(list||"").split(",").filter(x => x !== "").map(Number));
+  document.querySelectorAll(".cw").forEach(c => c.classList.toggle("hl", state.hl.has(+c.dataset.i)));
+  document.querySelectorAll("#symsvg polygon").forEach(p => p.classList.toggle("hl", state.hl.has(+p.dataset.cw)));
+  document.querySelectorAll(".chip").forEach(c => c.classList.toggle("hl", c.dataset.cw && c.dataset.cw.split(",").some(x => state.hl.has(+x))));
+  draw();
+}
+function highlightField(name){
+  state.hlField = name;
+  const msg = state.sym?.decode?.message ?? state.text?.message, ups = state.sym?.ups ?? state.text?.ups;
+  const f = ups?.fields?.find(x => x.name === name);
+  document.querySelectorAll(".tile").forEach(t => t.classList.toggle("hl", !!name && t.dataset.field === name));
+  if (!f || !msg) { highlightCw(""); return; }
+  const cws = msg.chars.filter(c => c.outStart >= f.start && c.outStart < f.start + Math.max(1,f.length)).flatMap(c => c.codewords);
+  document.querySelectorAll(".chip").forEach(c => { const p = +c.dataset.pos; c.classList.toggle("hl", p >= f.start && p < f.start + Math.max(1,f.length)); });
+  state.hl = new Set(cws);
+  document.querySelectorAll(".cw").forEach(c => c.classList.toggle("hl", state.hl.has(+c.dataset.i)));
+  document.querySelectorAll("#symsvg polygon").forEach(p => p.classList.toggle("hl", state.hl.has(+p.dataset.cw)));
+  draw();
+}
+
+// ---------- tooltip ----------
+const tip = $("#tip");
+function tipShow(ev, text){ tip.textContent = text; tip.style.display = "block"; tipMove(ev); }
+function tipMove(ev){ tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px"; }
+function tipHide(){ tip.style.display = "none"; }
+
+// ---------- image overlay ----------
+function draw(){
+  const c = $("#view"), ctx = c.getContext("2d"), img = state.img, s = state.sym;
+  if (!img) return;
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  if (state.zoom && s?.detection?.bounds?.length) {
+    const [x0, y0, x1, y1] = s.detection.bounds, m = s.detection.modulePx * 3;
+    sx = Math.max(0, x0 - m); sy = Math.max(0, y0 - m); sw = Math.min(img.width, x1 + m) - sx; sh = Math.min(img.height, y1 + m) - sy;
+  }
+  const scale = Math.min(1600 / sw, 1600 / sh, 4);
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  ctx.imageSmoothingEnabled = scale < 2;
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  if (!s) return;
+  const X = x => (x - sx) * scale, Y = y => (y - sy) * scale;
+  const d = s.detection, r = Math.max(1.5, d.modulePx * scale * 0.16);
+  ctx.fillStyle = "#0000004d"; ctx.fillRect(0, 0, c.width, c.height);
+  if (show.grid && d.corners?.length) {
+    ctx.strokeStyle = "#3fb950"; ctx.lineWidth = 2; ctx.beginPath();
+    d.corners.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.closePath(); ctx.stroke();
+  }
+  if (show.finder) {
+    ctx.strokeStyle = "#39d0d8"; ctx.lineWidth = 1.5;
+    (d.rings ?? []).forEach(ring => { ctx.beginPath(); ring.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.closePath(); ctx.stroke(); });
+    ctx.fillStyle = "#ffe066";
+    (d.edgePoints ?? []).forEach(p => ctx.fillRect(X(p[0]) - 1, Y(p[1]) - 1, 2, 2));
+    ctx.strokeStyle = "#ff0"; ctx.beginPath(); ctx.moveTo(X(d.centerX) - 8, Y(d.centerY)); ctx.lineTo(X(d.centerX) + 8, Y(d.centerY)); ctx.moveTo(X(d.centerX), Y(d.centerY) - 8); ctx.lineTo(X(d.centerX), Y(d.centerY) + 8); ctx.stroke();
+  }
+  for (const m of s.modules) {
+    const x = X(m.x), y = Y(m.y);
+    const isHl = state.hl.has(m.codeword);
+    if (show.modules && m.kind === "data") {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+      if (m.dark) { ctx.fillStyle = "#ff4d4d"; ctx.fill(); } else { ctx.strokeStyle = "#3fb950"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+    if (show.fixed && m.kind !== "data") { ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, 7); ctx.fillStyle = m.dark ? "#d2a8ff" : "#d2a8ff55"; ctx.fill(); }
+    if (show.flips && m.flipped) { ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.strokeStyle = "#ffd33d"; ctx.lineWidth = 2.5; ctx.stroke(); }
+    if (isHl) { ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.strokeStyle = "#ffb500"; ctx.lineWidth = 3; ctx.stroke(); }
+  }
+}
+window.addEventListener("resize", () => draw());
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+# UPS MaxiCode Decoder
+
+A local, offline decoder for MaxiCode (ISO/IEC 16023), the hexagon code with the bullseye
+that UPS prints on its shipping labels. It shows **every step**, the way a sorter's reader
+works through a symbol: finder → grid → modules → codewords → Reed-Solomon → characters →
+UPS fields.
+
+## Start
+
+Double-click **`start.bat`**. It opens <http://127.0.0.1:5077> in your browser. The
+console window is the decoder service; close it to stop.
+
+* First start builds the program into `app\` (needs the .NET 8 SDK, which is already on this PC).
+* Then drop an image on the page, click to choose a file, or press **Ctrl+V** to paste a
+  screenshot (e.g. the label PDF opened in a viewer, Win+Shift+S, Ctrl+V).
+* Supported: PNG, JPG, BMP, GIF, TIFF (multi-page: the first page with a MaxiCode), WebP.
+  Photos, scans and screenshots work; the symbol can be rotated, mirrored, skewed or on curved paper.
+* Nothing leaves the PC – the server only listens on 127.0.0.1.
+
+## What you see
+
+| Area | Content |
+|---|---|
+| **Sorter display** | READ OK / NO READ, mode, Reed-Solomon errors per block, then big tiles: postal code, country, class of service, tracking number (rebuilt full `1Z…` number + check-digit test), carrier, shipper account, package n/x, weight, pickup day (Julian → date), address-validation flag, ship-to address. Hover a tile to highlight its characters, codewords and modules. |
+| **Image overlay** | Finder rings and the measured edge points, symbol outline, every sampled module (red = dark, green ring = light), the 20 fixed orientation modules (purple) and every module that Reed-Solomon had to correct (yellow ring). |
+| **Data stream** | Every decoded character as a chip, coloured by field, with control characters shown as `<RS>`, `<GS>`, `<EOT>`. Plus the visible string, the hex bytes and a field table. |
+| **Character trace** | The decoder walking through the codewords: codeword #, value, 6-bit binary, active code set (A–E), output and meaning – shifts, latches, numeric shift, ECI, padding, and the primary-message fields inserted after `[)>RS01GS96`. |
+| **Codewords & Reed-Solomon** | All 144 codewords (primary / secondary-even / secondary-odd, data / ECC), raw → corrected values, and per-block error counts vs. capacity. |
+| **Symbol map** | The 33 × 30 hexagon matrix redrawn upright, as read. Hover a hexagon to see its grey value, bit and codeword. |
+| **Primary message bits** | Mode 2/3: exactly which bits of codewords 0–9 encode postal code, country and service. |
+| **Machine log** | Timing and decisions of each stage. |
+
+You can also paste a raw scanner string (e.g. from a hand scanner in keyboard mode) into the text box;
+`<RS>`, `<GS>`, `<EOT>`, `\x1d` and `^029` escapes are understood.
+
+## UPS MaxiCode data layout (mode 2 / 3)
+
+```
+[)> RS 01 GS 96 <postal code> GS <country> GS <class of service> GS <tracking no.> GS UPSN GS
+<shipper no.> GS <julian pickup day> GS <shipment id> GS <n/x> GS <weight> GS <Y|N> GS
+<street> GS <city> GS <state> RS EOT
+```
+
+Postal code, country and class of service are stored as binary numbers in the strongly protected
+**primary message** (codewords 0–19). The rest is text in the **secondary message**, split into two
+interleaved Reed-Solomon blocks.
+
+## Command line
+
+```
+app\MaxiCodeDecoder.exe label.png              colour report in the console
+app\MaxiCodeDecoder.exe label.png --full       … including the 144 codewords
+app\MaxiCodeDecoder.exe label.png --json       full machine-readable result
+app\MaxiCodeDecoder.exe label.png --overlay    writes label.overlay.png with the sampled grid
+app\MaxiCodeDecoder.exe --port 8080 --no-browser
+app\MaxiCodeDecoder.exe --selftest [folder]    built-in tests (+ optional reference images with .txt)
+```
+
+## How the reader works
+
+1. **Finder** – three binarisations; each row and column is scanned for the 11-run pattern
+   D L D L D (L) D L D L D. Candidates are verified in 8 directions and re-centred locally.
+2. **Bullseye measurement** – 96 rays with hysteresis edge detection; the centre is iterated
+   until opposite rays agree; rays that disagree with the consensus are dropped; an ellipse is
+   fitted to all ring edges → affine shape of the symbol.
+3. **Lattice search** – rotation × scale × aspect ratio, scored by *edge alignment* (gradient on
+   hexagon borders minus gradient at module centres; the finder area is masked). The best
+   hypotheses are ranked by the 20 fixed orientation modules.
+4. **Refinement** – affine → perspective → smooth cubic warp (curved labels) → elastic per-module
+   correction (±0.45 module).
+5. **Sampling** – 7 points per hexagon, global Otsu threshold, local adaptive threshold as fallback.
+   All 12 orientations (6 rotations × mirror) are tried; Reed-Solomon decides.
+6. **Error correction** – GF(64), polynomial x⁶+x+1; primary 10+10, secondary 2 × (42+20)
+   (mode 5: 2 × (34+28)).
+7. **Message decoding** – code sets A–E, shifts / latches / lock-in, numeric shift, ECI,
+   structured append, then the ISO 15434 / ANSI MH10.8.3 transportation-format parser.
+
+## Notes
+
+* The class-of-service names and country names are a best-effort lookup; the raw numbers are always shown.
+* The full `1Z` number is rebuilt as `1Z` + shipper number + last two digits of the service class +
+  package reference. It is marked "check digit OK" only when the UPS check digit confirms it.
+* PDF files are not read directly – open the label and paste a screenshot (Ctrl+V).
+* See `NOTICE.txt` for third-party table attribution (ZXing, Apache-2.0).
