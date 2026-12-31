@@ -1,8 +1,9 @@
 UPS MaxiCode Decoder
 ====================
 
-The MaxiCode module-to-bit table (Core/MaxiTables.cs: BitNr) and the code set tables
-(Core/MaxiTables.cs: CodeSets) are taken from the ZXing and zxing-cpp projects:
+The MaxiCode module-to-bit table (Core/MaxiTables.cs: BitNr), the code set tables
+(Core/MaxiTables.cs: CodeSets) and the Code 128 bar patterns (Core/Code128.cs: Patterns)
+are taken from the ZXing and zxing-cpp projects:
 
   ZXing     – https://github.com/zxing/zxing         Copyright 2011 ZXing authors
   zxing-cpp – https://github.com/zxing-cpp/zxing-cpp Copyright 2016 Nu-book Inc., Copyright 2016 ZXing authors
@@ -17,5 +18,12 @@ License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF 
 either express or implied. See the License for the specific language governing permissions
 and limitations under the License.
 
-All other code (finder, grid fitting, Reed-Solomon, message tracing, UPS field parser, UI)
-was written for this tool.
+All other code (finder, grid fitting, Reed-Solomon, message tracing, UPS field parser, encoder,
+label printer, UI) was written for this tool.
+
+Fonts (fonts/)
+--------------
+OpenSans-Regular.ttf, OpenSans-SemiBold.ttf, OpenSans-Bold.ttf, OpenSans-CondensedBold.ttf
+Open Sans – Digitized data copyright © 2010-2011, Google Corporation.
+Open Sans is a trademark of Google and may be registered in certain jurisdictions.
+Licensed under the Apache License, Version 2.0 – see fonts/LICENSE-OpenSans.txt.

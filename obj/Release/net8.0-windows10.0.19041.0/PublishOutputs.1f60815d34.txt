@@ -1,0 +1,14 @@
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\MaxiCodeDecoder.exe
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\README.md
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\NOTICE.txt
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\fonts\LICENSE-OpenSans.txt
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\fonts\OpenSans-Bold.ttf
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\fonts\OpenSans-CondensedBold.ttf
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\fonts\OpenSans-Regular.ttf
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\fonts\OpenSans-SemiBold.ttf
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\MaxiCodeDecoder.dll
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\MaxiCodeDecoder.deps.json
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\MaxiCodeDecoder.runtimeconfig.json
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\MaxiCodeDecoder.pdb
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\Microsoft.Windows.SDK.NET.dll
+C:\Users\E1019540\.copilot\session-state\aa641427-63d5-4a4b-bc82-0410b35bd23c\files\MaxiCodeDecoder\app\WinRT.Runtime.dll

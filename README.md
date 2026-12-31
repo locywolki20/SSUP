@@ -1,4 +1,4 @@
-# UPS MaxiCode Studio – decoder & encoder
+# UPS MaxiCode Studio – decoder, encoder & label printer
 
 A local, offline tool for MaxiCode (ISO/IEC 16023), the hexagon code with the bullseye
 that UPS prints on its shipping labels.
@@ -9,6 +9,8 @@ that UPS prints on its shipping labels.
 * **ENCODE** – builds the MaxiCode from shipment data exactly like UPS does. Re-encoding real UPS
   labels reproduces **all 144 codewords identically** (verified on current ups.com labels and on
   older US labels).
+* **LABEL** – prints the complete UPS 4 × 6 in label with the same fonts, positions and symbols as
+  the labels from the UPS label API, and reads every code on it back.
 
 ## Start
 
@@ -28,7 +30,7 @@ Fill in the same data a UPS shipping system writes into the MaxiCode; the symbol
 
 | Field | What UPS stores |
 |---|---|
-| Postal code | Primary message. Numeric (US ZIP) → mode 2, otherwise mode 3 (max. 6 characters). Spaces/hyphens are removed (`5145 RK` → `5145RK`); a US 5-digit ZIP becomes ZIP+4 with `0000`. |
+| Postal code | Primary message. Numeric (US ZIP) → mode 2, otherwise mode 3 (max. 6 characters). Spaces/hyphens are removed (`1012 AB` → `1012AB`); a US 5-digit ZIP becomes ZIP+4 with `0000`. |
 | Country | ISO 3166 numeric (840 USA, 276 Germany, 528 Netherlands …). |
 | Class of service | 3 digits. Left empty, it is derived from the tracking number (service indicator `91` → `091`). |
 | Tracking number | Enter the full `1Z…` number. The tool checks the check digit, takes the shipper account from it and stores `1Z` + package number + check digit (10 characters), as UPS does. |
@@ -46,6 +48,37 @@ only if the data and all 144 codewords come back identical.
 * **Use in encoder ▸** on the decoder page copies a decoded label into the encoder and compares all
   144 codewords with the original UPS symbol (`IDENTICAL TO THE SCANNED UPS SYMBOL`).
 * **Raw data**: encode any data string (`<RS>`, `<GS>`, `<EOT>` escapes) instead of the fields.
+
+## Label printer (LABEL tab)
+
+Prints the whole UPS shipping label the way the UPS label API lays it out (UPS API labels are
+1200 × 800 px images at 200 dpi, 6 × 4 in). The label is redrawn as you type.
+
+* **Same fonts** – Open Sans SemiBold, Bold and Condensed Bold (the fonts in the UPS label images),
+  each text style stretched horizontally by the same factor UPS uses.
+* **Same positions** – every rule, text line, barcode and the MaxiCode were measured pixel by pixel
+  on real UPS labels. MaxiCode, postal barcode and tracking barcode come out **pixel-identical** to
+  UPS's; text matches within a few pixels (UPS's rasteriser spaces some glyphs slightly differently).
+* **Same symbols** – the MaxiCode from the encoder, printed with UPS's 6 × 7 px hexagon dots and
+  UPS's bullseye; Code 128 barcodes with 3 px modules and UPS's code-set choices
+  (e.g. `[Start B]1Z999AA1[C]6800123453`).
+* **Two layouts** – *Standard* (ups.com / API shipping label with big service name and optional EDI
+  mark) and *Return* (RS mark, return text, Ret Auth No. with barcode).
+* **Printed fields** – ship-from block (as typed, max. 6 lines), weight, `n OF x`, SHP#, SHP WT,
+  DATE, DWT, SHIP TO (name, phone, company, street, postal code + city + state, country), MaxiCode,
+  routing code (ISO alpha-3 country + URC, e.g. `NLD 104 0-01`), postal barcode (`421` + country +
+  postal code), service name and icon, tracking number and barcode, BILLING, DESC, footer lines.
+  The state is printed in full; only its first 2 characters go into the MaxiCode, as UPS does.
+* **Verified** – after printing, the MaxiCode (all 144 codewords) and every barcode are read back
+  from the label image; `LABEL VERIFIED` appears only when all of them return exactly the printed data.
+* **Downloads** – PNG (portrait, 200 / 400 / 600 dpi), *UPS API image* (1400 × 800 landscape, the
+  layout UPS returns), PDF 4 × 6 in, and PDF A4 (label turned like on the ups.com print page).
+* **Copy from encoder** fills in the MaxiCode fields from the ENCODE tab, **MaxiCode in encoder ▸**
+  shows the label's MaxiCode with all details, **Read it in decoder ▸** scans the printed label.
+
+Tracking number, shipment number (SHP#), routing code (URC) and billing text are issued by UPS for
+each shipment (UPS Shipping API response or ups.com). Labels carry *SAMPLE – NOT VALID FOR SHIPPING*
+unless you switch it off; print them without it only for shipments that UPS created.
 
 ## What you see
 
@@ -84,6 +117,10 @@ app\MaxiCodeDecoder.exe label.png --json       full machine-readable result
 app\MaxiCodeDecoder.exe label.png --overlay    writes label.overlay.png with the sampled grid
 app\MaxiCodeDecoder.exe --port 8080 --no-browser
 app\MaxiCodeDecoder.exe --selftest [folder]    built-in tests (+ optional reference images with .txt)
+app\MaxiCodeDecoder.exe --label-compare label.json ups.png diff.png
+                                               pixel comparison of a generated label with a UPS label
+                                               image (portrait 800 × 1200 px, 200 dpi); label.json uses
+                                               the LABEL tab field names
 ```
 
 ## How the reader works
@@ -110,5 +147,5 @@ app\MaxiCodeDecoder.exe --selftest [folder]    built-in tests (+ optional refere
 * The class-of-service names and country names are a best-effort lookup; the raw numbers are always shown.
 * The full `1Z` number is rebuilt as `1Z` + shipper number + last two digits of the service class +
   package reference. It is marked "check digit OK" only when the UPS check digit confirms it.
-* Generated symbols are for testing and visualisation. A real shipment needs a tracking number issued by UPS.
-* See `NOTICE.txt` for third-party table attribution (ZXing, Apache-2.0).
+* Generated symbols and labels are for testing and visualisation. A real shipment needs a tracking number issued by UPS.
+* See `NOTICE.txt` for third-party attribution (ZXing tables and Open Sans fonts, Apache-2.0).

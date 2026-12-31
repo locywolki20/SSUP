@@ -42,6 +42,46 @@ if (args.Contains("--make-sample"))
     return 0;
 }
 
+if (args.Contains("--label-compare"))
+{
+    var a = args.SkipWhile(x => x != "--label-compare").Skip(1).ToArray();
+    var lreq = JsonSerializer.Deserialize<MaxiCodeDecoder.Ups.UpsLabelRequest>(File.ReadAllText(a[0]), jsonOpts)!;
+    lreq.SampleMark = false; lreq.Dpi = 200;
+    var built = MaxiCodeDecoder.Ups.UpsLabel.Build(lreq);
+    if (!built.Ok) { Console.WriteLine("ERRORS: " + string.Join("; ", built.Errors)); ExitNow(1); }
+    var orig = GrayImage.Load(File.ReadAllBytes(a[1]))[0];
+    var mine = built.Image!;
+    int W = 800, H = 1200, both = 0, onlyO = 0, onlyM = 0;
+    var rgb = new byte[W * H * 4];
+    var bandStats = new int[12, 3];
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+        {
+            bool o = orig.Get(x, y) < 128, m = mine.Get(x, y) < 128;
+            int i = (y * W + x) * 4;
+            byte R = 255, G = 255, B = 255;
+            if (o && m) { R = G = B = 0; both++; bandStats[y / 100, 0]++; }
+            else if (o) { R = 230; G = 40; B = 40; onlyO++; bandStats[y / 100, 1]++; }
+            else if (m) { R = 30; G = 90; B = 255; onlyM++; bandStats[y / 100, 2]++; }
+            rgb[i] = B; rgb[i + 1] = G; rgb[i + 2] = R; rgb[i + 3] = 255;
+        }
+    Console.WriteLine($"black in both {both}, only UPS {onlyO}, only mine {onlyM} → IoU {(double)both / (both + onlyO + onlyM):0.000}");
+    for (int b = 0; b < 12; b++) Console.WriteLine($"  y {b * 100,4}-{b * 100 + 99,4}: IoU {(double)bandStats[b, 0] / Math.Max(1, bandStats[b, 0] + bandStats[b, 1] + bandStats[b, 2]):0.000}  onlyUPS {bandStats[b, 1],5} onlyMine {bandStats[b, 2],5}");
+    foreach (var bc in built.Barcodes) Console.WriteLine($"  {bc.Name}: {bc.Encoding} x{bc.X} → read back '{bc.ReadBack}' {(bc.Verified ? "OK" : "FAILED")}");
+    Console.WriteLine($"  MaxiCode: {built.MaxiStatus} verified={built.MaxiVerified}");
+    GrayImage.RunSta(() =>
+    {
+        var bmp = System.Windows.Media.Imaging.BitmapSource.Create(W, H, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, rgb, W * 4);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(a[2]);
+        enc.Save(fs);
+        File.WriteAllBytes(Path.ChangeExtension(a[2], ".mine.png"), mine.ToPng(200));
+        return 0;
+    });
+    ExitNow(0);
+}
+
 var files = args.Where(a => !a.StartsWith("--") && File.Exists(a)).ToList();
 if (args.Contains("--trace")) BullseyeFinder.Trace = s => Console.WriteLine("  trace: " + s);
 if (files.Count > 0)
@@ -107,6 +147,21 @@ app.MapPost("/api/encode", async (HttpRequest req) =>
 });
 
 app.MapGet("/api/lookups", () => Results.Json(new { countries = MaxiCodeDecoder.Ups.Countries.All, services = MaxiCodeDecoder.Ups.Services.All }, jsonOpts));
+
+app.MapPost("/api/label", async (HttpRequest req) =>
+{
+    var r = await JsonSerializer.DeserializeAsync<MaxiCodeDecoder.Ups.UpsLabelRequest>(req.Body, jsonOpts) ?? new();
+    var payload = await Task.Run(() => LabelService.Preview(r));
+    return Results.Json(payload, jsonOpts);
+});
+
+app.MapPost("/api/label/file", async (HttpRequest req) =>
+{
+    string output = req.Query["output"].ToString();
+    var r = await JsonSerializer.DeserializeAsync<MaxiCodeDecoder.Ups.UpsLabelRequest>(req.Body, jsonOpts) ?? new();
+    var file = await Task.Run(() => LabelService.File(r, output));
+    return file == null ? Results.BadRequest(new { error = "label could not be built" }) : Results.File(file.Value.Bytes, file.Value.Mime, file.Value.Name);
+});
 
 app.MapPost("/api/text", async (HttpRequest req) =>
 {

@@ -48,7 +48,7 @@ public static class UpsParser
         ("addrValid", "Address validation"),
         ("street", "Ship-to street address"),
         ("city", "Ship-to city"),
-        ("state", "Ship-to state / province"),
+        ("state", "Ship-to state"),
     };
 
     public static UpsInfo Parse(MessageResult msg)

@@ -84,7 +84,7 @@ public static class SelfTest
 
         // UPS shipments: build → encode → render → read the image back
         int upsOk = 0, upsN = 40;
-        string[] cities = { "NEW YORK", "BREDA", "REGENSBURG", "MUENCHEN", "LONDON", "TORONTO", "PARIS" };
+        string[] cities = { "NEW YORK", "UTRECHT", "REGENSBURG", "MUENCHEN", "LONDON", "TORONTO", "PARIS" };
         for (int t = 0; t < upsN; t++)
         {
             bool us = t % 3 == 0;
@@ -150,6 +150,49 @@ public static class SelfTest
             Check(ok, $"{W}×{H} px label, module {X} px, rotation {ang}° → {(ok ? "decoded" : rr.Error)} in {sw.ElapsedMilliseconds} ms");
         }
 
+        Console.WriteLine("Code 128 (UPS label barcodes, code set choice as printed by UPS):");
+        string trk = FictionalTracking("999AA1", "68", "0012345");
+        foreach (var (data, expect) in new[]
+        {
+            ("4215281015CW", "[Start C]4215281015[B]CW"),
+            (trk, "[Start B]1Z999AA1[C]" + trk[8..]),
+            ("1Z1234567890123456", "[Start B]1Z[C]1234567890123456"),
+            ("RMA1234567", "[Start B]RMA1[C]234567"),
+        })
+        {
+            string d = Code128.Describe(Code128.Encode(data));
+            Check(d.StartsWith(expect + "[check"), $"{data} → {d}");
+        }
+        const string c128Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz -./+%$";
+        int c128Ok = 0, c128N = 300;
+        for (int i = 0; i < c128N; i++)
+        {
+            var s = new string(Enumerable.Range(0, rnd.Next(1, 31)).Select(_ => rnd.Next(3) == 0 ? (char)('0' + rnd.Next(10)) : c128Chars[rnd.Next(c128Chars.Length)]).ToArray());
+            if (Code128.Decode(Code128.Widths(Code128.Encode(s))) == s) c128Ok++;
+        }
+        Check(c128Ok == c128N, $"{c128Ok}/{c128N} random strings encode → decode identically");
+
+        Console.WriteLine("UPS label generator (fictional shipments, printed and read back):");
+        foreach (var (tpl, dpi) in new[] { ("standard", 200), ("return", 200), ("return", 600) })
+        {
+            bool ret = tpl == "return";
+            var lr = new Ups.UpsLabelRequest
+            {
+                Template = tpl, From = "MAX MUSTERMANN\n0941 1234567\nMUSTERSTRASSE 12\n93055  REGENSBURG\nGERMANY",
+                ToName = "JANE DOE", ToPhone = "0201234567", ToCompany = "EXAMPLE B.V.", ToStreet = "KEIZERSGRACHT 100", ToPostal = "1015CW",
+                ToCity = "AMSTERDAM", ToState = ret ? "NH" : "", Country = "528", Weight = "2", ShipmentNo = "999AA14K7PQ", Urc = "104 0-01",
+                Tracking = FictionalTracking("999AA1", ret ? "91" : "68", "0012345"), PickupDate = "2026-01-15",
+                Edi = !ret, RetAuth = ret ? "RMA1234567" : null, Dpi = dpi,
+            };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var res = Ups.UpsLabel.Build(lr);
+            sw.Stop();
+            int px = 800 * dpi / 200;
+            bool ok = res.Ok && res.MaxiVerified && res.Barcodes.All(b => b.Verified) && res.Image != null && res.Image.Width == px && res.Image.Height == px * 3 / 2;
+            Check(ok, $"{tpl} label {px}×{px * 3 / 2} px: MaxiCode {(res.MaxiVerified ? "read back" : res.MaxiStatus)}, " +
+                $"{res.Barcodes.Count(b => b.Verified)}/{res.Barcodes.Count} barcodes read back ({sw.ElapsedMilliseconds} ms)" + (res.Errors.Count > 0 ? " – " + string.Join("; ", res.Errors) : ""));
+        }
+
         if (refDir != null && Directory.Exists(refDir))
         {
             Console.WriteLine($"Reference images in {refDir}:");
@@ -192,6 +235,13 @@ public static class SelfTest
     }
 
     private static string Rel(string dir, string f) => Path.GetRelativePath(dir, f);
+
+    private static string FictionalTracking(string shipper, string service, string package)
+    {
+        string body = shipper + service + package;
+        for (char c = '0'; c <= '9'; c++) if (Ups.UpsParser.CheckDigitOk("1Z" + body + c)) return "1Z" + body + c;
+        return "1Z" + body + "0";
+    }
 
     /// <summary>16 characters after "1Z": shipper (6) + service indicator (2) + package (7) + valid check digit.</summary>
     private static string RandomUpsBody(Random rnd)
