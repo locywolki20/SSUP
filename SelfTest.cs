@@ -192,6 +192,46 @@ public static class SelfTest
             Check(ok, $"{tpl} label {px}×{px * 3 / 2} px: MaxiCode {(res.MaxiVerified ? "read back" : res.MaxiStatus)}, " +
                 $"{res.Barcodes.Count(b => b.Verified)}/{res.Barcodes.Count} barcodes read back ({sw.ElapsedMilliseconds} ms)" + (res.Errors.Count > 0 ? " – " + string.Join("; ", res.Errors) : ""));
         }
+        var uk = Ups.UpsLabel.Build(new Ups.UpsLabelRequest
+        {
+            From = "MAX MUSTERMANN", ToName = "JANE DOE", ToStreet = "MAIN STREET 1", ToPostal = "SW1A 1AA", ToCity = "LONDON", Country = "826",
+            Weight = "3", Urc = "123 4-56", Tracking = FictionalTracking("X9Y8Z7", "65", "0000001"), PickupDate = "2026-01-15",
+        });
+        Check(uk.Ok && uk.MaxiVerified && uk.MaxiText.Contains("96SW1A1A\u001D826") && uk.Printed["city"].StartsWith("SW1A1AA ") && uk.Warnings.Any(w => w.Contains("6 postal-code characters")),
+            "7-character UK postcode: printed in full, MaxiCode shows the 6 characters it really stores + warning");
+
+        var la = Ups.UpsLabel.Build(new Ups.UpsLabelRequest
+        {
+            From = "MAX MUSTERMANN", ToName = "JANE DOE", ToPostal = "1015CW", ToCity = "AMSTERDAM", Country = "528", Weight = "2", Urc = "104 0-01",
+            Tracking = FictionalTracking("999AA1", "68", "0012345"), PickupDate = "2026-01-15",
+        });
+        var lb = Ups.UpsLabel.Build(new Ups.UpsLabelRequest
+        {
+            From = "MAX MUSTERMANN", ToName = "JEAN DUPONT", ToPostal = "75008", ToCity = "PARIS", Country = "250", Weight = "2", Urc = "750 0-08",
+            Tracking = FictionalTracking("123456", "66", "7890123"), PickupDate = "2026-01-15",
+        });
+        bool Centred(Ups.LabelResult l, string name, double c) => l.Barcodes.First(x => x.Name == name) is var q && Math.Abs(q.X + q.Width / 2 - c) <= 0.5;
+        Check(la.Ok && lb.Ok && la.Barcodes[1].X == 65 && la.Barcodes[0].X == 280
+              && Centred(la, "Tracking barcode", 348.5) && Centred(lb, "Tracking barcode", 348.5) && Centred(la, "Postal barcode", 464.5) && Centred(lb, "Postal barcode", 464.5)
+              && la.Barcodes.Concat(lb.Barcodes).All(x => x.Verified),
+            $"barcodes stay centred when the data length changes (tracking {la.Barcodes[1].Modules}/{lb.Barcodes[1].Modules} modules, postal {la.Barcodes[0].Modules}/{lb.Barcodes[0].Modules} modules; UPS positions x 65 / 280 kept)");
+
+        var opt = Ups.UpsLabel.Build(new Ups.UpsLabelRequest
+        {
+            Template = "standard", From = "MAX MUSTERMANN", ToName = "JANE DOE", ToPostal = "1015CW", ToCity = "AMSTERDAM", Country = "528", Weight = "2", Urc = "104 0-01",
+            Tracking = FictionalTracking("999AA1", "68", "0012345"), PickupDate = "2026-01-15",
+            Indicator = "RS", Icon = false, ReturnText = "RETURN SERVICE - PAYMENT GUARANTEED", RetAuth = "RMA1234567",
+        });
+        Check(opt.Ok && opt.MaxiVerified && opt.Barcodes.Count == 3 && opt.Barcodes.All(x => x.Verified) && opt.Notes.Any(n => n.Contains("compact")),
+            "standard layout + RS mark, text under DESC, Ret Auth no. and reference barcode: compact tracking section, 3/3 barcodes read back");
+
+        var pdf91 = LabelService.File(new Ups.UpsLabelRequest
+        {
+            From = "MAX MUSTERMANN", ToName = "JANE DOE", ToPostal = "1015CW", ToCity = "AMSTERDAM", Country = "528", Weight = "2", Urc = "104 0-01",
+            Tracking = FictionalTracking("999AA1", "68", "0012345"), PickupDate = "2026-01-15", PdfScale = 91,
+        }, "pdf");
+        Check(pdf91 != null && Encoding.Latin1.GetString(pdf91.Value.Bytes).Contains("q 262.08 0 0 393.12 12.96 19.44 cm /Im0 Do Q") && pdf91.Value.Name.EndsWith("-4x6-91pct.pdf"),
+            "PDF print size 91 %: label drawn at 262.08 × 393.12 pt, centred on the 4 × 6 in page");
 
         if (refDir != null && Directory.Exists(refDir))
         {

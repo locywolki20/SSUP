@@ -43,9 +43,13 @@ public sealed class UpsLabelRequest
     public string? PickupDate { get; set; }
     public string? Billing { get; set; } = "P/P";
     public string? Description { get; set; } = "goods";
-    public bool Edi { get; set; }
-    public string? ReturnText { get; set; } = "RETURN SERVICE - PAYMENT GUARANTEED";
-    public string? RetAuth { get; set; }
+    public bool Edi { get; set; }                                // legacy: EDI mark + icon, used when Indicator / Icon are not set
+    public string? Indicator { get; set; }                       // big mark right in the bottom section: EDI, RS, any text, "" = none
+    public bool? Icon { get; set; }                              // gift-box icon (as next to EDI)
+    public string? ReturnText { get; set; }                      // extra line under DESC, e.g. RETURN SERVICE - PAYMENT GUARANTEED
+    public string? RefCaption { get; set; }                      // caption of the reference line, default "Ret Auth No.:"
+    public string? RetAuth { get; set; }                         // reference / return authorisation number
+    public bool RefBarcode { get; set; } = true;                 // also print the reference as a centred Code 128 barcode
     public string? FooterLeft { get; set; } = "XOL 26.12.01";
     public string? FooterRight { get; set; } = "NV45 53.0A 12/2026*";
     public string? AddrValid { get; set; } = "N";
@@ -54,6 +58,7 @@ public sealed class UpsLabelRequest
     public bool Uppercase { get; set; } = true;
     public bool SampleMark { get; set; } = true;
     public int Dpi { get; set; } = 200;
+    public double PdfScale { get; set; } = 100;                  // PDF print size in % of the real 4 × 6 in label
     public bool Antialias { get; set; }
 }
 
@@ -61,28 +66,42 @@ public sealed class UpsLabelRequest
 public sealed class LabelTemplate
 {
     public string Name = "";
-    public double FromBaseline0, ShpX, RoutingX, PostalBarcodeX, TrackingBarcodeX;
+    public double FromBaseline0, ShpX, RoutingX;
+    public double PostalCenterX, TrackingCenterX;   // barcodes are centred, so they stay in place when the data length changes
     public int ServiceBandBottom, TrackingTop, TrackingHeight, TrackingRuleTop, TrackingRuleHeight;
-    public bool BigService;
+    public bool BigService, Compact;
     public double ServiceBaseline, TrackingTextBaseline;
     public double BottomBaseline0;            // BILLING line
     public double FooterLeftX, FooterRightX;
+    public double IndicatorX, IndicatorBaseline, SampleBaseline;
 
     public static readonly LabelTemplate Standard = new()
     {
-        Name = "standard", FromBaseline0 = 21.9, ShpX = 500, RoutingX = 266, PostalBarcodeX = 280, TrackingBarcodeX = 65,
+        Name = "standard", FromBaseline0 = 21.9, ShpX = 500, RoutingX = 266, PostalCenterX = 464.5, TrackingCenterX = 348.5,
         ServiceBandBottom = 762, TrackingTop = 780, TrackingHeight = 205, TrackingRuleTop = 997, TrackingRuleHeight = 15,
         BigService = true, ServiceBaseline = 702.8, TrackingTextBaseline = 739.6, BottomBaseline0 = 1032.6,
-        FooterLeftX = 218, FooterRightX = 364,
+        FooterLeftX = 218, FooterRightX = 364, IndicatorX = 585, IndicatorBaseline = 1067.3, SampleBaseline = 1118,
     };
 
     public static readonly LabelTemplate Return = new()
     {
-        Name = "return", FromBaseline0 = 19.7, ShpX = 530, RoutingX = 256, PostalBarcodeX = 336, TrackingBarcodeX = 95,
+        Name = "return", FromBaseline0 = 19.7, ShpX = 530, RoutingX = 256, PostalCenterX = 520.5, TrackingCenterX = 329,
         ServiceBandBottom = 720, TrackingTop = 732, TrackingHeight = 135, TrackingRuleTop = 872, TrackingRuleHeight = 5,
-        BigService = false, ServiceBaseline = 683.0, TrackingTextBaseline = 714.6, BottomBaseline0 = 896.6,
-        FooterLeftX = 426, FooterRightX = 572,
+        BigService = false, Compact = true, ServiceBaseline = 683.0, TrackingTextBaseline = 714.6, BottomBaseline0 = 896.6,
+        FooterLeftX = 426, FooterRightX = 572, IndicatorX = 589, IndicatorBaseline = 926.5, SampleBaseline = 1170,
     };
+
+    /// <summary>This layout with the compact tracking section of the return label, which leaves room for a reference barcode.</summary>
+    public LabelTemplate WithCompactTracking()
+    {
+        var c = (LabelTemplate)MemberwiseClone();
+        var s = Return;
+        c.ServiceBandBottom = s.ServiceBandBottom; c.TrackingTop = s.TrackingTop; c.TrackingHeight = s.TrackingHeight;
+        c.TrackingRuleTop = s.TrackingRuleTop; c.TrackingRuleHeight = s.TrackingRuleHeight; c.BigService = s.BigService; c.Compact = true;
+        c.ServiceBaseline = s.ServiceBaseline; c.TrackingTextBaseline = s.TrackingTextBaseline; c.BottomBaseline0 = s.BottomBaseline0;
+        c.IndicatorX = s.IndicatorX; c.IndicatorBaseline = s.IndicatorBaseline; c.SampleBaseline = s.SampleBaseline;
+        return c;
+    }
 }
 
 public sealed class LabelBarcodeInfo
@@ -191,6 +210,7 @@ public static class UpsLabel
             int mode = maxiReq.Mode switch { "2" => 2, "3" => 3, _ => 0 };
             enc = MaxiEncoder.Encode(build.Text, mode, true, maxiReq.PadStyle == "legacy");
             res.Errors.AddRange(enc.Errors);
+            res.Warnings.AddRange(enc.Warnings);
             if (enc.Ok) { res.MaxiText = enc.Text; res.MaxiCodewords = enc.Codewords; }
         }
 
@@ -233,10 +253,30 @@ public static class UpsLabel
         var grid = SymbolDecoder.WriteModules(enc.Codewords);
         var trackingCodes = Code128.Encode(tracking);
         var postalCodes = Code128.Encode(postalBc);
-        List<int>? retCodes = null;
-        string retAuth = U(r.RetAuth);
+
+        // bottom section: every element is optional; the defaults reproduce the two UPS label types
         bool isReturn = t.Name == "return";
-        if (isReturn && retAuth.Length > 0) retCodes = Code128.Encode(retAuth);
+        string indicator = r.Indicator != null ? U(r.Indicator) : isReturn ? "RS" : r.Edi ? "EDI" : "";
+        bool icon = r.Icon ?? (!isReturn && r.Edi);
+        string extraLine = r.ReturnText != null ? U(r.ReturnText) : isReturn ? "RETURN SERVICE - PAYMENT GUARANTEED" : "";
+        string retAuth = U(r.RetAuth);
+        string refCaption = (r.RefCaption ?? "Ret Auth No.:").Trim();
+        List<int>? retCodes = retAuth.Length > 0 && r.RefBarcode ? Code128.Encode(retAuth) : null;
+        if (retCodes != null && !t.Compact)
+        {
+            t = t.WithCompactTracking();
+            res.Notes.Add("The reference barcode needs room: the tracking section is printed compact, as on UPS return labels");
+        }
+
+        // barcodes are centred like on the UPS labels, so they do not move when the length of the data changes
+        double trackW = Code128.ModuleCount(trackingCodes) * 3, postalW = Code128.ModuleCount(postalCodes) * 3;
+        double trackX = Place(t.TrackingCenterX, trackW, 2, 797, "Tracking barcode", res);
+        double postalX = Place(t.PostalCenterX, postalW, 244, 797, "Postal barcode", res);
+        double refW = retCodes != null ? Code128.ModuleCount(retCodes) * 3 : 0;
+        double refX = retCodes != null ? Place(399.5, refW, 2, 797, "Reference barcode", res) : 0;
+        double refY = Math.Round(t.BottomBaseline0 + 165.4);
+        if (retCodes != null && icon && refX + refW > 615)
+            res.Warnings.Add("The reference barcode runs into the gift-box icon – switch the icon off or use a shorter reference");
 
         var img = GrayImage.RunSta(() =>
         {
@@ -289,39 +329,38 @@ public static class UpsLabel
 
                 // routing code + postal barcode
                 Text(dc, Routing, routing, t.RoutingX, 493.0);
-                Bars(dc, postalCodes, t.PostalBarcodeX, 516, 106);
+                Bars(dc, postalCodes, postalX, 516, 106);
 
                 // service + tracking
                 if (t.BigService) Text(dc, ServiceBig, U(r.ServiceName), 9, t.ServiceBaseline);
                 else Text(dc, ServiceSmall, U(r.ServiceName), 9, t.ServiceBaseline);
                 Text(dc, TrackingText, $"TRACKING #: 1Z {tracking[2..5]} {tracking[5..8]} {tracking[8..10]} {tracking[10..14]} {tracking[14..18]}", 8.5, t.TrackingTextBaseline);
-                Bars(dc, trackingCodes, t.TrackingBarcodeX, t.TrackingTop, t.TrackingHeight);
+                Bars(dc, trackingCodes, trackX, t.TrackingTop, t.TrackingHeight);
 
                 // bottom section
                 double y = t.BottomBaseline0;
                 Text(dc, BillingText, "BILLING: " + U(r.Billing), 11, y);
                 Text(dc, BodyText, "DESC: " + (r.Description ?? "").Trim(), 10, y + 21.5);
-                if (isReturn)
+                if (extraLine.Length > 0) Text(dc, BodyText, extraLine, 10, y + 43.5);
+                if (retAuth.Length > 0)
                 {
-                    Text(dc, BodyText, U(r.ReturnText), 10, y + 43.5);
-                    Text(dc, RsText, "RS", 589, 926.5);
-                    if (retAuth.Length > 0)
+                    Text(dc, BodyText, (refCaption + " " + retAuth).Trim(), 10, y + 84.5);
+                    if (retCodes != null)
                     {
-                        Text(dc, BodyText, "Ret Auth No.: " + retAuth, 10, 981.1);
-                        Text(dc, BodyText, retAuth, 0, 1047.1, align: 2, alignX: 399.5);
-                        double rw = Code128.ModuleCount(retCodes!) * 3;
-                        Bars(dc, retCodes!, Math.Round(399.5 - rw / 2), 1062, 78);
+                        Text(dc, BodyText, retAuth, 0, y + 150.5, align: 2, alignX: 399.5);
+                        Bars(dc, retCodes, refX, refY, 78);
                     }
                 }
-                else if (r.Edi)
+                if (indicator.Length > 0)
                 {
-                    Text(dc, EdiText, "EDI", 585, 1067.3);
-                    Stamp(dc, LabelStamps.EdiIcon, 621, 1131);
+                    var st = indicator == "RS" ? RsText : EdiText;
+                    Text(dc, st, indicator, Math.Min(t.IndicatorX, 790 - InkRight(st, indicator)), t.IndicatorBaseline);
                 }
+                if (icon) Stamp(dc, LabelStamps.EdiIcon, 621, 1131);
                 Text(dc, Footer, U(r.FooterLeft), t.FooterLeftX, 1194.9);
                 Text(dc, Footer, (r.FooterRight ?? "").Trim(), t.FooterRightX, 1194.9);
                 if (r.SampleMark)
-                    Text(dc, ("Bold", 18, 1.0), "SAMPLE – NOT VALID FOR SHIPPING", 784, isReturn ? 1170 : 1118, align: 1);
+                    Text(dc, ("Bold", 18, 1.0), "SAMPLE – NOT VALID FOR SHIPPING", t.Compact && icon ? 612 : 784, t.SampleBaseline, align: 1);
                 dc.Pop();
             }
             int W = (int)Math.Round(800 * k), H = (int)Math.Round(1200 * k);
@@ -340,13 +379,9 @@ public static class UpsLabel
 
         res.Image = img;
         res.Dpi = dpi;
-        res.Barcodes.Add(Info("Postal barcode", postalBc, postalCodes, t.PostalBarcodeX, 516, 106));
-        res.Barcodes.Add(Info("Tracking barcode", tracking, trackingCodes, t.TrackingBarcodeX, t.TrackingTop, t.TrackingHeight));
-        if (retCodes != null)
-        {
-            double rw = Code128.ModuleCount(retCodes) * 3;
-            res.Barcodes.Add(Info("Return authorisation barcode", retAuth, retCodes, Math.Round(399.5 - rw / 2), 1062, 78));
-        }
+        res.Barcodes.Add(Info("Postal barcode", postalBc, postalCodes, postalX, 516, 106));
+        res.Barcodes.Add(Info("Tracking barcode", tracking, trackingCodes, trackX, t.TrackingTop, t.TrackingHeight));
+        if (retCodes != null) res.Barcodes.Add(Info("Reference barcode", retAuth, retCodes, refX, refY, 78));
         foreach (var b in res.Barcodes)
         {
             if (b.X + b.Width > 797) res.Warnings.Add($"{b.Name} is wider than the label ({b.Width:0} px)");
@@ -356,6 +391,8 @@ public static class UpsLabel
         var rr = MaxiCodeReader.Read(img);
         var sym = rr.Symbols.FirstOrDefault(s => s.Success);
         res.MaxiVerified = sym != null && sym.Decode!.Codewords.SequenceEqual(enc.Codewords);
+        // show what the symbol really contains (e.g. only 6 characters of a longer mode-3 postcode)
+        if (res.MaxiVerified && sym!.Decode!.Message != null) res.MaxiText = sym.Decode.Message.Text;
         res.MaxiStatus = sym != null ? sym.Status : rr.Error ?? "not read";
         res.Ok = true;
         return res;
@@ -366,6 +403,17 @@ public static class UpsLabel
         Name = name, Data = data, Encoding = Code128.Describe(codes), Modules = Code128.ModuleCount(codes),
         X = x, Y = y, Width = Code128.ModuleCount(codes) * 3, Height = h,
     };
+
+    /// <summary>Centres a barcode of width <paramref name="w"/> at <paramref name="centre"/> on whole pixels,
+    /// keeping a 10-module quiet zone inside the area [<paramref name="areaL"/>, <paramref name="areaR"/>].</summary>
+    private static double Place(double centre, double w, double areaL, double areaR, string name, LabelResult res)
+    {
+        double x = Math.Floor(centre - w / 2 + 0.5);
+        double lo = areaL + 30, hi = areaR - 30 - w;
+        if (hi >= lo) return Math.Clamp(x, lo, hi);
+        res.Warnings.Add($"{name} is too wide for its area ({w:0} px) – the quiet zone next to it is shorter than 10 modules");
+        return Math.Max(areaL, Math.Floor((areaL + areaR - w) / 2 + 0.5));
+    }
 
     /// <summary>Scans the middle row of a printed barcode and decodes it again.</summary>
     private static string? ReadBarcode(GrayImage img, double k, LabelBarcodeInfo b)
@@ -386,9 +434,8 @@ public static class UpsLabel
         return Code128.Decode(runs);
     }
 
-    private static void Text(DrawingContext dc, (string F, double Em, double Xs) st, string s, double x, double baseline, int align = 0, double alignX = 0)
+    private static GlyphRun Run((string F, double Em, double Xs) st, string s)
     {
-        if (string.IsNullOrEmpty(s)) return;
         var gt = Face(st.F);
         var idx = new List<ushort>();
         var adv = new List<double>();
@@ -398,7 +445,17 @@ public static class UpsLabel
             idx.Add(gi);
             adv.Add(gt.AdvanceWidths[gi] * st.Em);
         }
-        var run = new GlyphRun(gt, 0, false, st.Em, 1.0f, idx, new Point(0, 0), adv, null, null, null, null, null, null);
+        return new GlyphRun(gt, 0, false, st.Em, 1.0f, idx, new Point(0, 0), adv, null, null, null, null, null, null);
+    }
+
+    /// <summary>Right edge of the ink of <paramref name="s"/>, relative to the pen position.</summary>
+    private static double InkRight((string F, double Em, double Xs) st, string s) =>
+        string.IsNullOrEmpty(s) ? 0 : Run(st, s).ComputeInkBoundingBox().Right * st.Xs;
+
+    private static void Text(DrawingContext dc, (string F, double Em, double Xs) st, string s, double x, double baseline, int align = 0, double alignX = 0)
+    {
+        if (string.IsNullOrEmpty(s)) return;
+        var run = Run(st, s);
         double pen = x;
         if (align != 0)
         {

@@ -136,6 +136,12 @@ nav button.on{background:var(--ups);color:#351c0b;border-color:var(--ups)}
 .msgs .e{background:#3a1215;color:#ffa198}.msgs .w{background:#3d2e00;color:#f2cc60}.msgs .n{background:#13233a;color:#a5d6ff}
 @media(max-width:1100px){.form{grid-template-columns:repeat(2,1fr)}.c3,.c4,.c6{grid-column:1/-1}}
 /* label generator */
+.panel>h2,.panel>h2 .right{flex-wrap:wrap}
+.dlbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0}
+.btn.big{font-size:14px;padding:8px 16px}
+.dlbar .btn:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:1100px){#pageLabel>section:last-child{order:-1}}
+@media(max-width:760px){header{flex-wrap:wrap}header>div:nth-child(2){flex:1 1 200px}nav{margin-left:0;order:3;flex:1 1 100%}nav button{flex:1}}
 .form [hidden]{display:none!important}
 textarea.from{min-height:122px}
 #lblPreview{margin:12px;background:#fff;border-radius:8px;padding:12px;display:grid;place-items:center;min-height:300px}
@@ -245,10 +251,10 @@ textarea.from{min-height:122px}
     </span></h2>
     <div class="form" id="lblForm">
       <h3>Layout &amp; service</h3>
-      <label class="c2">Label layout<select id="lTemplate"><option value="standard">Standard shipping label (ups.com / API)</option><option value="return">Return label (RS)</option></select></label>
+      <label class="c2">Label layout<select id="lTemplate"><option value="standard">Standard – large tracking barcode (ups.com)</option><option value="return">Return – compact tracking barcode</option></select></label>
       <label class="c2">Service name (printed)<input id="lServiceName" list="dlServiceNames" value="UPS STANDARD"></label>
-      <label class="c1">Service code<input id="lServiceClass" list="dlServices" placeholder="auto"></label>
-      <label class="c1">Service icon<select id="lIcon"><option value="box">Black box</option><option value="none">None</option></select></label>
+      <label class="c2">Class of service (MaxiCode)<input id="lServiceClass" list="dlServices" placeholder="auto from tracking number"><span class="hint" id="hlService"></span></label>
+      <label class="c2">Service icon<select id="lIcon"><option value="box">Black box</option><option value="none">None</option></select></label>
       <h3>Ship from – printed top left as typed, max. 6 lines</h3>
       <label class="c6"><textarea id="lFrom" class="from" placeholder="NAME&#10;PHONE&#10;COMPANY&#10;STREET&#10;POSTAL CODE  CITY&#10;COUNTRY"></textarea></label>
       <h3>Ship to</h3>
@@ -281,10 +287,13 @@ textarea.from{min-height:122px}
       <label class="c1">UPS encoder style<select id="lPad"><option value="current">Current</option><option value="legacy">Legacy</option></select></label>
       <h3>Bottom section</h3>
       <label class="c2">Billing<input id="lBilling" list="dlBilling" value="P/P"></label>
-      <label class="c4">Description<input id="lDesc"></label>
-      <label class="chk c6 onlyStd"><input type="checkbox" id="lEdi">EDI (paperless invoice) mark with icon</label>
-      <label class="c4 onlyRet">Return text<input id="lRetText" value="RETURN SERVICE - PAYMENT GUARANTEED"></label>
-      <label class="c2 onlyRet">Ret Auth No. (barcode)<input id="lRetAuth"></label>
+      <label class="c4">Description (DESC)<input id="lDesc"></label>
+      <label class="c6">Text line under DESC (optional)<input id="lRetText" list="dlExtraText" placeholder="e.g. RETURN SERVICE - PAYMENT GUARANTEED"></label>
+      <label class="c2">Reference caption<input id="lRefCap" value="Ret Auth No.:"></label>
+      <label class="c2">Ret Auth / reference no. (optional)<input id="lRetAuth" placeholder="e.g. RMA1234567"></label>
+      <label class="chk c2"><input type="checkbox" id="lRefBar" checked>Reference barcode (uses the compact tracking section)</label>
+      <label class="c2">Big mark at the right<input id="lInd" list="dlIndicator" placeholder="none"><span class="hint">EDI, RS or any text – empty = none</span></label>
+      <label class="chk c4"><input type="checkbox" id="lGift">Present-box icon</label>
       <label class="c3">Footer left<input id="lFootL" value="XOL 26.12.01"></label>
       <label class="c3">Footer right<input id="lFootR" value="NV45 53.0A 12/2026*"></label>
       <h3>Output</h3>
@@ -292,16 +301,25 @@ textarea.from{min-height:122px}
       <label class="chk c1"><input type="checkbox" id="lUpper" checked>Uppercase</label>
       <label class="c1">Download dpi<select id="lDpi"><option value="200">200 (UPS)</option><option value="400">400</option><option value="600">600</option></select></label>
       <label class="chk c1"><input type="checkbox" id="lAa">Antialias</label>
+      <label class="c3">PDF print size<select id="lPdfScale"><option value="100">100 % – real UPS size (4 × 6 in, like ups.com)</option><option value="91">91 % – like the Apple return-page print</option></select></label>
     </div>
     <datalist id="dlServiceNames"><option>UPS STANDARD</option><option>UPS EXPRESS SAVER</option><option>UPS EXPRESS</option><option>UPS EXPRESS PLUS</option><option>UPS EXPEDITED</option><option>UPS EXPRESS 12:00</option></datalist>
     <datalist id="dlBilling"><option>P/P</option><option>F/C</option><option>T/P</option><option>F/D</option></datalist>
+    <datalist id="dlIndicator"><option>EDI</option><option>RS</option></datalist>
+    <datalist id="dlExtraText"><option>RETURN SERVICE - PAYMENT GUARANTEED</option></datalist>
   </section>
 
   <section class="panel">
     <h2>Generated UPS label <span class="right">
-      <button class="btn primary" id="lPng">PNG</button><button class="btn" id="lUps" title="1400 × 800 landscape image – the layout the UPS API returns">UPS API image</button><button class="btn" id="lPdf">PDF 4×6</button><button class="btn" id="lPdfA4">PDF A4</button><button class="btn" id="lToDec">Read it in decoder ▸</button><button class="btn" id="lToEnc">MaxiCode in encoder ▸</button>
+      <button class="btn" id="lToDec">Read it in decoder ▸</button><button class="btn" id="lToEnc">MaxiCode in encoder ▸</button>
     </span></h2>
     <div id="lblStatus" style="padding:12px 12px 0"></div>
+    <div class="dlbar" id="lblDownloads">
+      <button class="btn primary big" id="lPdf" disabled>⬇ Download label PDF (4 × 6 in)</button>
+      <button class="btn" id="lPdfA4" disabled>⬇ PDF A4</button>
+      <button class="btn" id="lPng" disabled>⬇ PNG</button>
+      <button class="btn" id="lUps" disabled title="1400 × 800 landscape image – the layout the UPS API returns">⬇ UPS API image</button>
+    </div>
     <div class="msgs" id="lblMsgs" style="padding-top:8px"></div>
     <div id="lblPreview"><div class="empty" style="color:#555">Fill in the label data – the label is generated as you type</div></div>
     <div class="bclist" id="lblCodes"></div>
@@ -887,47 +905,51 @@ const LF = { template:"#lTemplate", serviceName:"#lServiceName", serviceClass:"#
   country:"#lCountry", countryName:"#lCountryName", weight:"#lWeight", weightUnit:"#lUnit", packageN:"#lPkgN", packageX:"#lPkgX", pickupDate:"#lDate",
   shipmentNo:"#lShp", dwt:"#lDwt", shipper:"#lShipper", tracking:"#lTracking", urc:"#lUrc", addrValid:"#lAddr", routingCode:"#lRouting", postalBarcode:"#lPostalBc",
   maxiMode:"#lMode", padStyle:"#lPad", billing:"#lBilling", description:"#lDesc", returnText:"#lRetText", retAuth:"#lRetAuth",
+  refCaption:"#lRefCap", indicator:"#lInd", pdfScale:"#lPdfScale",
   footerLeft:"#lFootL", footerRight:"#lFootR", dpi:"#lDpi" };
-const LC = { edi:"#lEdi", sampleMark:"#lSample", uppercase:"#lUpper", antialias:"#lAa" };
+const LC = { icon:"#lGift", refBarcode:"#lRefBar", sampleMark:"#lSample", uppercase:"#lUpper", antialias:"#lAa" };
 function lblRequest(){
   const o = {};
   for (const [k, sel] of Object.entries(LF)) o[k] = $(sel).value;
   for (const [k, sel] of Object.entries(LC)) o[k] = $(sel).checked;
   o.dpi = +o.dpi || 200;
+  o.pdfScale = +o.pdfScale || 100;
   return o;
 }
 function setLabel(o){
   for (const [k, sel] of Object.entries(LF)) if (k in o) $(sel).value = o[k];
   for (const [k, sel] of Object.entries(LC)) if (k in o) $(sel).checked = o[k];
-  lblLayoutUi();
-}
-function lblLayoutUi(){
-  const ret = F("#lTemplate") === "return";
-  document.querySelectorAll("#lblForm .onlyRet").forEach(e => e.hidden = !ret);
-  document.querySelectorAll("#lblForm .onlyStd").forEach(e => e.hidden = ret);
 }
 let lblTimer = null, lblSeq = 0;
 function queueLabel(){ clearTimeout(lblTimer); lblTimer = setTimeout(runLabel, 350); }
 $("#lblForm").addEventListener("input", queueLabel);
-$("#lblForm").addEventListener("change", ev => { if (ev.target.id === "lTemplate") lblLayoutUi(); queueLabel(); });
+$("#lblForm").addEventListener("change", queueLabel);
 
 async function runLabel(){
   const seq = ++lblSeq;
   led("busy", "PRINTING LABEL…");
   let r;
   try { r = await (await fetch("/api/label", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(lblRequest()) })).json(); }
-  catch (e) { led("bad", "SERVER ERROR"); return; }
+  catch (e) { if (seq === lblSeq) lblOffline(); return; }
   if (seq !== lblSeq) return;
   state.lbl = r;
   renderLabel(r);
+}
+function lblOffline(){
+  led("bad", "SERVICE NOT RUNNING");
+  $("#lblMsgs").innerHTML = `<div class="e">The local label service is not running – start it with start.bat, then reload this page.</div>`;
 }
 
 function renderLabel(r){
   const list = (arr, cls) => (arr || []).map(m => `<div class="${cls}">${esc(m)}</div>`).join("");
   $("#lblMsgs").innerHTML = list(r.errors, "e") + list(r.warnings, "w") + list(r.notes, "n");
+  document.querySelectorAll("#lblDownloads button").forEach(b => b.disabled = !r.ok);
   $("#hlCountry").textContent = LOOK.countries[String(F("#lCountry")).padStart(3, "0")] ?? "";
   const t = F("#lTracking").replace(/\s/g, "").toUpperCase();
   $("#hlTracking").textContent = /^1Z[0-9A-Z]{16}$/.test(t) ? (upsCheck(t.slice(2, 17)) === +t[17] ? "✔ valid 1Z check digit" : "✖ check digit does not match") : "";
+  const typed = F("#lServiceClass").trim(), encoded = (r.maxi?.text || "").split("<GS>")[3] || "";
+  const cls = encoded || typed || (/^1Z[0-9A-Z]{16}$/.test(t) ? "0" + t.slice(8, 10) : "");
+  $("#hlService").textContent = cls ? `${typed ? "" : "auto from tracking no.: "}${cls} = ${LOOK.services[cls] ?? "class not in the list"}` : "";
   if (!r.ok) {
     led("bad", "LABEL NOT PRINTED");
     $("#lblStatus").innerHTML = `<div class="statusbar bad">■ NOT PRINTED <span class="meta">${esc((r.errors || [])[0] || "")}</span></div>`;
@@ -939,7 +961,7 @@ function renderLabel(r){
   led(allOk ? "ok" : "bad", allOk ? "LABEL PRINTED + VERIFIED" : "LABEL VERIFY FAILED");
   $("#lblStatus").innerHTML = `<div class="statusbar ${allOk ? "ok" : "bad"}">${allOk ? "■ LABEL VERIFIED" : "■ VERIFY FAILED"}
     <span style="font-weight:400">${allOk ? `read back from the printed label: MaxiCode (all 144 codewords) + ${r.barcodes.length} barcodes identical` : "see the codes below"}</span>
-    <span class="meta">${F("#lTemplate") === "return" ? "RETURN LABEL" : "STANDARD LABEL"} · 4 × 6 in</span></div>`;
+    <span class="meta">${F("#lTemplate") === "return" ? "RETURN LAYOUT" : "STANDARD LAYOUT"} · 4 × 6 in</span></div>`;
   $("#lblPreview").innerHTML = `<img id="lblImg" alt="UPS label" src="${r.preview}">`;
   $("#lblImg").onclick = () => $("#lblPreview").classList.toggle("zoom");
   const row = (name, ok, data, detail) => `<div class="bc"><div class="t">${ok === null ? "" : `<span class="badge ${ok ? "ok" : "bad"}">${ok ? "READ BACK OK" : "READ FAILED"}</span>`}${esc(name)}<span class="d">${esc(data)}</span></div>${detail ? `<div class="e">${esc(detail)}</div>` : ""}</div>`;
@@ -953,7 +975,9 @@ function renderLabel(r){
 async function lblDownload(output){
   if (!state.lbl?.ok) return;
   led("busy", "BUILDING FILE…");
-  const resp = await fetch("/api/label/file?output=" + output, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(lblRequest()) });
+  let resp;
+  try { resp = await fetch("/api/label/file?output=" + output, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(lblRequest()) }); }
+  catch (e) { lblOffline(); return; }
   if (!resp.ok) { led("bad", "FILE FAILED"); return; }
   const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(resp.headers.get("Content-Disposition") || "");
   const a = document.createElement("a");
@@ -992,20 +1016,21 @@ $("#lFromEnc").onclick = () => {
 // fictional example data – replace with the data UPS returned for your shipment
 const lblDefaults = { serviceName:"UPS STANDARD", serviceClass:"", serviceIcon:"box", weightUnit:"KG", packageN:"1", packageX:"1", addrValid:"N",
   maxiMode:"auto", padStyle:"current", routingCode:"", postalBarcode:"", countryName:"", toStreet2:"", dwt:"", shipper:"",
-  returnText:"RETURN SERVICE - PAYMENT GUARANTEED", footerLeft:"XOL 26.12.01", footerRight:"NV45 53.0A 12/2026*" };
+  indicator:"", icon:false, returnText:"", refCaption:"Ret Auth No.:", retAuth:"", refBarcode:true,
+  footerLeft:"XOL 26.12.01", footerRight:"NV45 53.0A 12/2026*" };
 $("#lxStd").onclick = () => { setLabel({ ...lblDefaults, template:"standard",
   from:"MAX MUSTERMANN\n0941 1234567\nMUSTER GMBH\nMUSTERSTRASSE 12\n93055  REGENSBURG\nGERMANY",
   toName:"JANE DOE", toPhone:"0201234567", toCompany:"EXAMPLE B.V.", toStreet:"KEIZERSGRACHT 100", toPostal:"1015CW", toCity:"AMSTERDAM", toState:"",
   country:"528", weight:"2", pickupDate:todayIso(), shipmentNo:"999AA14K7PQ", dwt:"40,25,10", tracking:exampleTracking("68"), urc:"104 0-01",
-  billing:"P/P", description:"goods", edi:true, retAuth:"" }); runLabel(); };
+  billing:"P/P", description:"goods", indicator:"EDI", icon:true }); runLabel(); };
 $("#lxRet").onclick = () => { setLabel({ ...lblDefaults, template:"return",
   from:"JOHN SAMPLE\n0941 7654321\nBEISPIELWEG 3\n93047  REGENSBURG BY\nGERMANY",
   toName:"RETURNS DEPT", toPhone:"0131234567", toCompany:"EXAMPLE LOGISTICS B.V.", toStreet:"HAVENWEG 1", toPostal:"5048AB", toCity:"TILBURG", toState:"NB",
   country:"528", weight:"2", pickupDate:todayIso(), shipmentNo:"999AA1R2T5W", tracking:exampleTracking("91"), urc:"501 2-10",
-  billing:"F/C RECEIVER 999AA1", description:"Return goods", edi:false, retAuth:"RMA1234567", footerLeft:"XOL 26.12.16" }); runLabel(); };
+  billing:"F/C RECEIVER 999AA1", description:"Return goods", indicator:"RS", returnText:"RETURN SERVICE - PAYMENT GUARANTEED", retAuth:"RMA1234567",
+  footerLeft:"XOL 26.12.16" }); runLabel(); };
 $("#lClear").onclick = () => { setLabel({ ...lblDefaults, template:F("#lTemplate"), from:"", toName:"", toPhone:"", toCompany:"", toStreet:"", toPostal:"", toCity:"",
-  toState:"", country:"", weight:"", pickupDate:todayIso(), shipmentNo:"", tracking:"", urc:"", billing:"P/P", description:"", edi:false, retAuth:"" }); runLabel(); };
-lblLayoutUi();
+  toState:"", country:"", weight:"", pickupDate:todayIso(), shipmentNo:"", tracking:"", urc:"", billing:"P/P", description:"" }); runLabel(); };
 </script>
 </body>
 </html>

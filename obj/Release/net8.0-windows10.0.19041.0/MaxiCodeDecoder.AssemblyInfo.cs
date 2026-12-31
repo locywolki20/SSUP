@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MaxiCodeDecoder")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4befbe252b29e24ad984ac6348b076bdfaa57fe3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+505b5c5087a2bf304d378abe4b3f52b9ae366456")]
 [assembly: System.Reflection.AssemblyProductAttribute("MaxiCodeDecoder")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MaxiCodeDecoder")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

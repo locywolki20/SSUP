@@ -62,17 +62,31 @@ Prints the whole UPS shipping label the way the UPS label API lays it out (UPS A
 * **Same symbols** – the MaxiCode from the encoder, printed with UPS's 6 × 7 px hexagon dots and
   UPS's bullseye; Code 128 barcodes with 3 px modules and UPS's code-set choices
   (e.g. `[Start B]1Z999AA1[C]6800123453`).
-* **Two layouts** – *Standard* (ups.com / API shipping label with big service name and optional EDI
-  mark) and *Return* (RS mark, return text, Ret Auth No. with barcode).
+* **Two layouts** – *Standard* (ups.com / API shipping label with large tracking barcode and big service
+  name) and *Return* (compact tracking section, as on UPS return labels).
+* **Bottom section, freely combinable on both layouts** – BILLING and DESC, an optional text line under
+  DESC (e.g. `RETURN SERVICE - PAYMENT GUARANTEED`), an optional reference line (`Ret Auth No.: …`,
+  caption editable) with a centred reference barcode, the big mark at the right (`EDI`, `RS`, any text or
+  none) and the present-box icon (on/off). A reference barcode needs the room of the compact tracking
+  section, so a Standard label with one is printed with the compact tracking section, as UPS does.
+* **Barcodes stay centred** – tracking, postal and reference barcodes are centred on the same points as
+  on the UPS labels (whole pixels, 10-module quiet zone), so they do not move when the data and with it
+  the barcode width changes.
 * **Printed fields** – ship-from block (as typed, max. 6 lines), weight, `n OF x`, SHP#, SHP WT,
   DATE, DWT, SHIP TO (name, phone, company, street, postal code + city + state, country), MaxiCode,
   routing code (ISO alpha-3 country + URC, e.g. `NLD 104 0-01`), postal barcode (`421` + country +
   postal code), service name and icon, tracking number and barcode, BILLING, DESC, footer lines.
+  The MaxiCode's class of service comes from the tracking number unless you pick one in *Class of service*.
   The state is printed in full; only its first 2 characters go into the MaxiCode, as UPS does.
 * **Verified** – after printing, the MaxiCode (all 144 codewords) and every barcode are read back
   from the label image; `LABEL VERIFIED` appears only when all of them return exactly the printed data.
-* **Downloads** – PNG (portrait, 200 / 400 / 600 dpi), *UPS API image* (1400 × 800 landscape, the
-  layout UPS returns), PDF 4 × 6 in, and PDF A4 (label turned like on the ups.com print page).
+* **Downloads** (buttons right under the label status) – **Download label PDF** (4 × 6 in page, ready for a
+  label printer), PDF A4 (label turned like on the ups.com print page), PNG (portrait, 200 / 400 / 600 dpi)
+  and *UPS API image* (1400 × 800 landscape, the layout UPS returns). On narrow windows the label and
+  these buttons are shown above the form.
+* **PDF print size** – 100 % prints the label at its real UPS size (4 × 6 in, 0.38 mm barcode modules,
+  as ups.com prints it). 91 % gives the size of a label printed from the Apple return page in a browser,
+  which scales the UPS image down.
 * **Copy from encoder** fills in the MaxiCode fields from the ENCODE tab, **MaxiCode in encoder ▸**
   shows the label's MaxiCode with all details, **Read it in decoder ▸** scans the printed label.
 
