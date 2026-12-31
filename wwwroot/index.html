@@ -107,27 +107,56 @@ textarea{width:100%;min-height:70px;background:#0b0f14;color:var(--text);border:
 .symtabs{display:flex;gap:6px;padding:8px 12px 0}
 .warnbox{margin:0 12px 10px;padding:8px 10px;border-radius:6px;background:#3d2e00;border:1px solid #9e6a03;color:#f2cc60;font-size:12px}
 @media(max-width:1100px){main{grid-template-columns:1fr}#sorter{grid-template-columns:repeat(2,1fr)}.span3,.span4,.span6,.statusbar{grid-column:span 2}}
+/* navigation + encoder */
+nav{display:flex;gap:4px;margin-left:24px}
+nav button{background:#00000040;border:1px solid #ffb50066;color:#f3e6d3;padding:7px 18px;border-radius:7px;font-weight:700;letter-spacing:1.5px;cursor:pointer}
+nav button.on{background:var(--ups);color:#351c0b;border-color:var(--ups)}
+.page[hidden]{display:none}
+#detailWrap{padding:0 18px 18px}
+#detailTitle{font-size:12px;color:var(--dim);letter-spacing:1.5px;text-transform:uppercase;padding:8px 12px 0}
+.form{padding:12px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px 10px}
+.form h3{grid-column:1/-1;margin:8px 0 0;font-size:11px;letter-spacing:1.5px;color:var(--ups);text-transform:uppercase;border-bottom:1px solid var(--line);padding-bottom:3px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim);letter-spacing:.5px}
+.form input,.form select{background:#0b0f14;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:14px var(--mono);width:100%}
+.form input:focus,.form select:focus{outline:none;border-color:var(--ups)}
+.form .hint{font-size:11px;color:#9fb0c3;min-height:14px}
+.form .chk{flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--text)}
+.form .chk input{width:auto}
+.c1{grid-column:span 1}.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:1/-1}
+#encPreview{margin:12px;background:#fff;border-radius:8px;padding:14px;display:grid;place-items:center;min-height:200px}
+#encPreview svg{width:min(100%,360px);height:auto}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;padding:0 12px 10px;font-size:13px}
+.kv b{color:var(--dim);font-weight:400}
+.kv span{font-family:var(--mono)}
+.bar{height:8px;border-radius:4px;background:#2b3340;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--ups)}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+.btn.primary{background:var(--ups);color:#351c0b;border-color:var(--ups);font-weight:700}
+.msgs{padding:0 12px 10px;font-size:12px}
+.msgs div{padding:4px 8px;border-radius:5px;margin-top:4px}
+.msgs .e{background:#3a1215;color:#ffa198}.msgs .w{background:#3d2e00;color:#f2cc60}.msgs .n{background:#13233a;color:#a5d6ff}
+@media(max-width:1100px){.form{grid-template-columns:repeat(2,1fr)}.c3,.c4,.c6{grid-column:1/-1}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">MAXI</div>
   <div>
-    <h1>UPS MAXICODE DECODER</h1>
-    <div class="sub">ISO/IEC 16023 · Structured Carrier Message · runs locally on this PC – nothing is uploaded to the internet</div>
+    <h1>UPS MAXICODE STUDIO</h1>
+    <div class="sub">ISO/IEC 16023 · decode &amp; encode UPS Structured Carrier Messages · runs locally on this PC – nothing is uploaded</div>
   </div>
+  <nav><button id="navDecode" class="on">DECODE</button><button id="navEncode">ENCODE</button></nav>
   <div class="led"><span class="dot" id="led"></span><span id="ledText">READY</span></div>
 </header>
 
-<main>
+<main id="pageDecode" class="page">
   <section class="panel">
     <h2>Scanner input <span class="right">
       <button class="btn" id="btnSample">Load sample</button><button class="btn" id="btnFit">Fit</button><button class="btn" id="btnZoom">Zoom symbol</button>
     </span></h2>
     <div id="drop">
-      <b>Drop a MaxiCode image here</b>, click to choose a file, or press <b>Ctrl+V</b> to paste a screenshot
-      <small>PNG · JPG · BMP · GIF · TIFF · WebP – photos, scans and label screenshots</small>
-      <input type="file" id="file" accept="image/*,.tif,.tiff" hidden>
+      <b>Drop a MaxiCode image or PDF label here</b>, click to choose a file, or press <b>Ctrl+V</b> to paste a screenshot
+      <small>PDF · PNG · JPG · BMP · GIF · TIFF · WebP – UPS label PDFs, photos, scans and screenshots</small>
+      <input type="file" id="file" accept="image/*,.tif,.tiff,.pdf,application/pdf" hidden>
     </div>
     <div class="toggles" id="toggles"></div>
     <div id="viewWrap"><canvas id="view" width="10" height="10"></canvas></div>
@@ -140,13 +169,65 @@ textarea{width:100%;min-height:70px;background:#0b0f14;color:var(--text);border:
   </section>
 
   <section class="panel">
-    <h2>Sorter display <span class="right"><button class="btn" id="btnCopy">Copy data</button><button class="btn" id="btnCopyVis">Copy visible</button><button class="btn" id="btnJson">Save JSON</button></span></h2>
+    <h2>Sorter display <span class="right"><button class="btn primary" id="btnToEnc" title="Re-encode this data with the encoder and compare all 144 codewords">Use in encoder ▸</button><button class="btn" id="btnCopy">Copy data</button><button class="btn" id="btnCopyVis">Copy visible</button><button class="btn" id="btnJson">Save JSON</button></span></h2>
     <div class="symtabs" id="symtabs"></div>
     <div id="sorter"><div class="empty span6">Waiting for a symbol…</div></div>
     <div id="warns"></div>
   </section>
+</main>
 
+<main id="pageEncode" class="page" hidden>
+  <section class="panel">
+    <h2>Shipment data – same fields UPS writes into the MaxiCode <span class="right">
+      <button class="btn" id="exUS">Example US</button><button class="btn" id="exNL">Example NL</button><button class="btn" id="encClear">Clear</button>
+    </span></h2>
+    <div class="form" id="encForm">
+      <h3>Ship to</h3>
+      <label class="c2">Postal code<input id="fPostal" placeholder="15238 / 5145 RK"><span class="hint" id="hPostal"></span></label>
+      <label class="c2">Country (ISO numeric)<input id="fCountry" list="dlCountries" placeholder="840"><span class="hint" id="hCountry"></span></label>
+      <label class="c2">City<input id="fCity" placeholder="PITTSBURGH"></label>
+      <label class="c2">State / province<input id="fState" placeholder="PA"></label>
+      <label class="c3">Street (UPS usually leaves this empty)<input id="fStreet" placeholder=""></label>
+      <label class="c1">Address validated<select id="fAddr"><option>N</option><option>Y</option></select></label>
+      <h3>Service &amp; package</h3>
+      <label class="c3">Tracking number (full 1Z…)<input id="fTracking" placeholder="1Z 999 AA1 01 2345 6784"><span class="hint" id="hTracking"></span></label>
+      <label class="c3">Class of service<input id="fService" list="dlServices" placeholder="auto from tracking number"><span class="hint" id="hService"></span></label>
+      <label class="c2">Shipper account<input id="fShipper" placeholder="auto from tracking number"></label>
+      <label class="c1">Carrier SCAC<input id="fScac" value="UPSN"></label>
+      <label class="c1">Package n<input id="fPkgN" value="1"></label>
+      <label class="c1">of x<input id="fPkgX" value="1"></label>
+      <label class="c1">Weight (kg/lb)<input id="fWeight" placeholder="2"></label>
+      <label class="c2">Pickup date<input id="fPickupDate" type="date"></label>
+      <label class="c1">or Julian day<input id="fPickup" placeholder="362"><span class="hint" id="hPickup"></span></label>
+      <label class="c3">Shipment ID (optional)<input id="fShipId"></label>
+      <h3>Encoding &amp; print options</h3>
+      <label class="c2">Mode<select id="fMode"><option value="auto">Auto (numeric postal → 2, else 3)</option><option value="2">2 – numeric postal code (US)</option><option value="3">3 – alphanumeric postal code (international)</option></select></label>
+      <label class="c2">UPS encoder style<select id="fPad"><option value="current">Current (ups.com labels 2026)</option><option value="legacy">Legacy (LATCH B before padding)</option><option value="auto">Auto (match compared symbol)</option></select></label>
+      <label class="c1">Module X (mm)<input id="fModule" value="0.938"></label>
+      <label class="c1">PNG dpi<select id="fDpi"><option>203</option><option selected>300</option><option>600</option></select></label>
+      <label class="c1">Hexagon fill<input id="fFill" value="0.88"></label>
+      <label class="chk c2"><input type="checkbox" id="fUpper" checked>Uppercase text (UPS)</label>
+      <label class="chk c2"><input type="checkbox" id="fNs" checked>Numeric shift for ≥ 9 digits</label>
+      <label class="chk c1"><input type="checkbox" id="fAa">Antialias PNG</label>
+      <h3>Raw data (optional)</h3>
+      <label class="chk c6"><input type="checkbox" id="fRaw">Encode this raw data string instead of the fields (use &lt;RS&gt; &lt;GS&gt; &lt;EOT&gt;)</label>
+      <label class="c6"><textarea id="fRawText" placeholder="[)>&lt;RS&gt;01&lt;GS&gt;96152382802&lt;GS&gt;840&lt;GS&gt;001&lt;GS&gt;1Z00004951&lt;GS&gt;UPSN&lt;GS&gt;06X610&lt;GS&gt;159&lt;GS&gt;&lt;GS&gt;1/1&lt;GS&gt;10&lt;GS&gt;N&lt;GS&gt;&lt;GS&gt;PITTSBURGH&lt;GS&gt;PA&lt;RS&gt;&lt;EOT&gt;"></textarea></label>
+    </div>
+    <datalist id="dlCountries"></datalist><datalist id="dlServices"></datalist>
+  </section>
+
+  <section class="panel">
+    <h2>Generated MaxiCode <span class="right"><button class="btn primary" id="encPng">Download PNG</button><button class="btn" id="encSvg">Download SVG</button><button class="btn" id="encCopy">Copy data</button><button class="btn" id="encToDec">Read it in decoder ▸</button></span></h2>
+    <div id="encStatus" style="padding:12px 12px 0"></div>
+    <div id="encPreview"><div class="empty" style="color:#555">Fill in the shipment data – the symbol is generated as you type</div></div>
+    <div class="kv" id="encInfo"></div>
+    <div class="msgs" id="encMsgs"></div>
+  </section>
+</main>
+
+<div id="detailWrap">
   <section class="panel" id="detail">
+    <div id="detailTitle">Details</div>
     <div class="tabs" id="tabs"></div>
     <div class="tabbody" data-tab="Data stream" id="tStream"></div>
     <div class="tabbody" data-tab="Character trace" id="tChars"></div>
@@ -155,7 +236,7 @@ textarea{width:100%;min-height:70px;background:#0b0f14;color:var(--text);border:
     <div class="tabbody" data-tab="Primary message bits" id="tBits"></div>
     <div class="tabbody" data-tab="Machine log" id="tLog"><div id="log"></div></div>
   </section>
-</main>
+</div>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -253,6 +334,7 @@ function renderAll(){
   $("#symtabs").innerHTML = syms.length > 1 ? syms.map((s,i) => `<button class="btn ${i===state.symIdx?"on":""}" data-i="${i}">Symbol ${s.index} ${s.success?"✔":"✖"}</button>`).join("") : "";
   $("#symtabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.symIdx = +b.dataset.i; state.hl = new Set(); renderAll(); });
   state.sym = syms[state.symIdx] ?? null;
+  $("#detailTitle").textContent = "Details of the decoded symbol";
   const s = state.sym;
   led(s?.success ? "ok" : "bad", s?.success ? "READ OK" : "NO READ");
   $("#log").textContent = (res?.log ?? []).join("\n") + (res ? `\n\nTotal ${res.elapsedMs} ms` : "");
@@ -450,7 +532,8 @@ function highlightCw(list){
 }
 function highlightField(name){
   state.hlField = name;
-  const msg = state.sym?.decode?.message ?? state.text?.message, ups = state.sym?.ups ?? state.text?.ups;
+  const cs = cur();
+  const msg = cs?.decode?.message ?? (state.view === "decode" ? state.text?.message : null), ups = cs?.ups ?? (state.view === "decode" ? state.text?.ups : null);
   const f = ups?.fields?.find(x => x.name === name);
   document.querySelectorAll(".tile").forEach(t => t.classList.toggle("hl", !!name && t.dataset.field === name));
   if (!f || !msg) { highlightCw(""); return; }
@@ -509,6 +592,203 @@ function draw(){
   }
 }
 window.addEventListener("resize", () => draw());
+
+// =====================================================================
+// navigation
+// =====================================================================
+state.view = "decode"; state.enc = null; state.encSym = null; state.compare = null;
+function cur(){ return state.view === "encode" ? state.encSym : state.sym; }
+function setView(v){
+  state.view = v;
+  $("#pageDecode").hidden = v !== "decode"; $("#pageEncode").hidden = v !== "encode";
+  $("#navDecode").classList.toggle("on", v === "decode"); $("#navEncode").classList.toggle("on", v === "encode");
+  if (v === "decode") {
+    $("#detailTitle").textContent = "Details of the decoded symbol";
+    if (state.resp) renderAll(); else clearDetail();
+  } else {
+    if (state.enc?.ok) renderEncDetail(); else clearDetail();
+    if (!state.enc) runEncode();
+  }
+}
+function clearDetail(){
+  ["#tStream","#tChars","#tCw","#tMap","#tBits"].forEach(id => $(id).innerHTML = `<div class="note">Nothing yet.</div>`);
+  $("#log").textContent = "";
+}
+$("#navDecode").onclick = () => setView("decode");
+$("#navEncode").onclick = () => setView("encode");
+
+// =====================================================================
+// encoder
+// =====================================================================
+let LOOK = { countries:{}, services:{} };
+fetch("/api/lookups").then(r => r.json()).then(l => {
+  LOOK = l;
+  $("#dlCountries").innerHTML = Object.entries(l.countries).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  $("#dlServices").innerHTML = Object.entries(l.services).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+});
+
+const F = id => $(id).value;
+function encRequest(){
+  return {
+    mode: F("#fMode"), padStyle: F("#fPad"), raw: $("#fRaw").checked, rawText: F("#fRawText"),
+    postal: F("#fPostal"), country: F("#fCountry"), service: F("#fService"), tracking: F("#fTracking"), scac: F("#fScac"),
+    shipper: F("#fShipper"), pickupDay: F("#fPickupDate") || F("#fPickup"), shipmentId: F("#fShipId"),
+    packageN: F("#fPkgN"), packageX: F("#fPkgX"), weight: F("#fWeight"), addrValid: F("#fAddr"),
+    street: F("#fStreet"), city: F("#fCity"), state: F("#fState"),
+    uppercase: $("#fUpper").checked, numericShift: $("#fNs").checked, usZip4: state.zip4 !== false,
+    moduleMm: parseFloat(F("#fModule").replace(",", ".")) || 0.938, dpi: +F("#fDpi"), fill: parseFloat(F("#fFill").replace(",", ".")) || 0.88,
+    antialias: $("#fAa").checked, compare: state.compare,
+  };
+}
+
+let encTimer = null, encSeq = 0;
+function queueEncode(){ clearTimeout(encTimer); encTimer = setTimeout(runEncode, 300); }
+$("#encForm").addEventListener("input", ev => {
+  if (ev.target.id === "fPickup") $("#fPickupDate").value = "";
+  if (ev.target.id === "fPickupDate" && ev.target.value) { const d = new Date(ev.target.value + "T00:00:00"); $("#fPickup").value = String(dayOfYear(d)).padStart(3, "0"); }
+  if (ev.target.id === "fPostal") state.zip4 = true;
+  queueEncode();
+});
+$("#encForm").addEventListener("change", queueEncode);
+
+function dayOfYear(d){ return Math.round((d - new Date(d.getFullYear(), 0, 1)) / 864e5) + 1; }
+function julianToDate(j){ const y = new Date().getFullYear(); let d = new Date(y, 0, j); if (d > new Date(Date.now() + 7*864e5)) d = new Date(y - 1, 0, j); return d.toDateString(); }
+
+async function runEncode(){
+  const seq = ++encSeq;
+  led("busy", "ENCODING…");
+  let r;
+  try { r = await (await fetch("/api/encode", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(encRequest()) })).json(); }
+  catch (e) { led("bad", "SERVER ERROR"); return; }
+  if (seq !== encSeq) return;
+  state.enc = r;
+  renderEnc(r);
+}
+
+function renderEnc(r){
+  const st = $("#encStatus"), info = $("#encInfo"), msgs = $("#encMsgs");
+  const list = (arr, cls) => (arr || []).map(m => `<div class="${cls}">${esc(m)}</div>`).join("");
+  msgs.innerHTML = list(r.errors, "e") + list(r.warnings, "w") + list(r.notes, "n");
+  const j = F("#fPickup");
+  $("#hPickup").textContent = /^\d{1,3}$/.test(j) ? julianToDate(+j) : "";
+  $("#hCountry").textContent = LOOK.countries[String(F("#fCountry")).padStart(3, "0")] ?? "";
+  if (!r.ok) {
+    led("bad", "CANNOT ENCODE");
+    st.innerHTML = `<div class="statusbar bad">■ NOT ENCODED <span class="meta">${esc((r.errors || [])[0] || "")}</span></div>`;
+    $("#encPreview").innerHTML = `<div class="empty" style="color:#888">${esc((r.errors || []).join(" · ") || "Missing data")}</div>`;
+    info.innerHTML = r.visible ? `<b>Data</b><span>${esc(r.visible)}</span>` : "";
+    state.encSym = null;
+    if (state.view === "encode") clearDetail();
+    return;
+  }
+  const v = r.verify;
+  let h = `<div class="statusbar ${v.ok ? "ok" : "bad"}">${v.ok ? "■ VERIFIED" : "■ VERIFY FAILED"} <span style="font-weight:400">${v.ok ? "rendered symbol read back by the decoder: identical data and all 144 codewords" : esc(v.status || "")}</span><span class="meta">${esc(r.modeName)}</span></div>`;
+  if (r.compare) {
+    const c = r.compare;
+    h += `<div class="statusbar ${c.identical ? "ok" : "bad"}" style="margin-top:8px">${c.identical ? "■ IDENTICAL TO THE SCANNED UPS SYMBOL" : "■ DIFFERS FROM THE SCANNED SYMBOL"}
+      <span style="font-weight:400">${c.equal}/${c.total} codewords identical${c.style ? ` · UPS style: ${esc(c.style)}` : ""}</span>
+      <span class="meta"><button class="btn" id="dropCompare">Stop comparing</button></span></div>`;
+  }
+  st.innerHTML = h;
+  $("#dropCompare") && ($("#dropCompare").onclick = () => { state.compare = null; runEncode(); });
+  led(v.ok ? "ok" : "bad", v.ok ? "ENCODED + VERIFIED" : "VERIFY FAILED");
+  $("#encPreview").innerHTML = r.svg;
+  const used = r.secondaryUsed, cap = r.secondaryCapacity;
+  info.innerHTML = `
+    <b>Mode</b><span>${esc(r.modeName)}</span>
+    <b>Primary message</b><span>postal ${esc(r.postalCode)} · country ${esc(r.country)} · service ${esc(r.serviceClass)}</span>
+    ${r.trackingFull ? `<b>Tracking number</b><span>${esc(r.trackingFull)} <span class="badge ${r.trackingCheckOk ? "ok" : "warn"}">${r.trackingCheckOk ? "CHECK DIGIT OK" : "CHECK DIGIT ?"}</span></span>` : ""}
+    <b>Data string</b><span style="word-break:break-all">${esc(r.visible)}</span>
+    <b>Secondary message</b><span>${used} of ${cap} codewords used (${cap - used} padding)<div class="bar"><i style="width:${Math.min(100, used / cap * 100)}%"></i></div></span>
+    <b>Print size</b><span>${r.widthMm} × ${r.heightMm} mm incl. 1-module quiet zone · module X = ${r.moduleMm} mm</span>
+    <b>PNG</b><span>${r.pngWidth} × ${r.pngHeight} px at ${r.dpi} dpi (${r.modulePx} px per module)</span>
+    <b>Verification</b><span>${v.ok ? "decoder read the PNG in " + v.ms + " ms with " + v.corrected + " errors" : esc(v.status || "")}</span>`;
+  $("#hTracking").textContent = r.trackingFull ? (r.trackingCheckOk ? "✔ valid 1Z check digit" : "✖ check digit does not match") : "";
+  $("#hService").textContent = r.ups?.fields?.find(f => f.key === "service")?.meaning ?? "";
+  $("#hPostal").textContent = r.mode === 2 ? "numeric → mode 2" : r.mode === 3 ? "alphanumeric → mode 3 (6 chars)" : "";
+  state.encSym = {
+    index: 1, success: true, status: "Generated", decode: r.decode, ups: r.ups,
+    modules: r.modules, detection: { threshold: 128, modulePx: r.modulePx },
+  };
+  if (state.view === "encode") renderEncDetail();
+}
+
+function renderEncDetail(){
+  const r = state.enc, s = state.encSym;
+  if (!r?.ok || !s) { clearDetail(); return; }
+  $("#detailTitle").textContent = "Details of the generated symbol";
+  const msg = r.decode.message;
+  renderStream(msg, r.ups);
+  renderChars(msg);
+  renderCodewords(s);
+  renderMap(s);
+  renderBits(msg);
+  if (r.compare && !r.compare.identical) {
+    r.compare.diffs.forEach(i => {
+      const el = document.querySelector(`.cw[data-i="${i}"]`);
+      if (el) { el.classList.add("fix"); el.insertAdjacentHTML("beforeend", `<div class="r">UPS: ${r.compare.original[i]}</div>`); }
+    });
+  }
+  $("#log").textContent = [
+    `Encoded in ${r.ms} ms – ${r.modeName}`,
+    ...(r.notes || []).map(n => "NOTE  " + n), ...(r.warnings || []).map(n => "WARN  " + n),
+    `VERIFY ${r.verify.ok ? "OK" : "FAILED"} – ${r.verify.status} (${r.verify.ms} ms)`,
+    r.compare ? `COMPARE ${r.compare.equal}/144 codewords identical with the scanned symbol${r.compare.diffs.length ? " – differences at " + r.compare.diffs.join(", ") : ""}` : "",
+  ].join("\n");
+}
+
+function fileName(ext){ const t = (F("#fTracking") || F("#fPostal") || "maxicode").replace(/[^A-Za-z0-9]/g, ""); return `maxicode-${t}.${ext}`; }
+$("#encPng").onclick = () => { if (!state.enc?.ok) return; const a = document.createElement("a"); a.href = state.enc.png; a.download = fileName("png"); a.click(); };
+$("#encSvg").onclick = () => { if (!state.enc?.ok) return; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([state.enc.svg], { type:"image/svg+xml" })); a.download = fileName("svg"); a.click(); };
+$("#encCopy").onclick = () => state.enc?.ok && copy(state.enc.text, "data");
+$("#encToDec").onclick = async () => {
+  if (!state.enc?.ok) return;
+  const b = await (await fetch(state.enc.png)).blob();
+  setView("decode");
+  decodeFile(new File([b], fileName("png"), { type:"image/png" }));
+};
+
+function setForm(o){
+  const map = { postal:"#fPostal", country:"#fCountry", service:"#fService", tracking:"#fTracking", scac:"#fScac", shipper:"#fShipper",
+    pickup:"#fPickup", shipId:"#fShipId", pkgN:"#fPkgN", pkgX:"#fPkgX", weight:"#fWeight", addr:"#fAddr", street:"#fStreet", city:"#fCity", state:"#fState" };
+  for (const [k, sel] of Object.entries(map)) if (k in o) $(sel).value = o[k];
+  $("#fPickupDate").value = o.pickupDate ?? "";
+  if (o.pickupDate) $("#fPickup").value = String(dayOfYear(new Date(o.pickupDate + "T00:00:00"))).padStart(3, "0");
+}
+function upsCheck(body){ let s = 0; [...body].forEach((c, i) => { const v = /\d/.test(c) ? +c : (c.charCodeAt(0) - 63) % 10; s += i % 2 === 0 ? v : 2 * v; }); return (10 - s % 10) % 10; }
+function exampleTracking(ind){ const b = "999AA1" + ind + "0012345"; return "1Z" + b + upsCheck(b); }
+const todayIso = () => new Date().toISOString().slice(0, 10);
+$("#exUS").onclick = () => { state.compare = null; state.zip4 = true; $("#fRaw").checked = false; $("#fMode").value = "auto"; $("#fPad").value = "current"; $("#fUpper").checked = true;
+  setForm({ postal:"15238", country:"840", service:"", tracking:exampleTracking("01"), scac:"UPSN", shipper:"", pickupDate:todayIso(), shipId:"", pkgN:"1", pkgX:"1", weight:"10", addr:"Y", street:"", city:"PITTSBURGH", state:"PA" }); runEncode(); };
+$("#exNL").onclick = () => { state.compare = null; $("#fRaw").checked = false; $("#fMode").value = "auto"; $("#fPad").value = "current"; $("#fUpper").checked = true;
+  setForm({ postal:"1012 AB", country:"528", service:"", tracking:exampleTracking("91"), scac:"UPSN", shipper:"", pickupDate:todayIso(), shipId:"", pkgN:"1", pkgX:"1", weight:"2", addr:"N", street:"", city:"AMSTERDAM", state:"NH" }); runEncode(); };
+$("#encClear").onclick = () => { state.compare = null; state.zip4 = true; $("#fRaw").checked = false; $("#fRawText").value = "";
+  setForm({ postal:"", country:"", service:"", tracking:"", scac:"UPSN", shipper:"", pickup:"", shipId:"", pkgN:"1", pkgX:"1", weight:"", addr:"N", street:"", city:"", state:"" }); runEncode(); };
+
+// decoded symbol → encoder (re-encode and compare all 144 codewords)
+$("#btnToEnc").onclick = () => {
+  const s = state.sym;
+  if (!s?.decode?.ok) { alert("Decode a symbol first."); return; }
+  const ups = s.ups, G = k => ups?.fields?.find(f => f.key === k)?.value ?? "";
+  if (ups?.fields?.some(f => f.key === "postal") && ups.isIso15434) {
+    $("#fRaw").checked = false;
+    const pk = G("package").split("/");
+    setForm({ postal:G("postal"), country:G("country"), service:G("service"),
+      tracking: ups.trackingFull && ups.trackingCheckOk ? ups.trackingFull : G("tracking"),
+      scac:G("scac") || "UPSN", shipper:G("shipper"), pickup:G("pickupDay"), shipId:G("shipmentId"),
+      pkgN:pk[0] ?? "1", pkgX:pk[1] ?? "1", weight:G("weight"), addr:G("addrValid") || "N", street:G("street"), city:G("city"), state:G("state") });
+  } else {
+    $("#fRaw").checked = true;
+    $("#fRawText").value = visible(s.decode.message.text);
+  }
+  $("#fMode").value = [2, 3].includes(s.decode.mode) ? String(s.decode.mode) : "auto";
+  $("#fUpper").checked = false;
+  $("#fPad").value = "auto";
+  state.zip4 = false;
+  state.compare = s.decode.codewords;
+  setView("encode");
+  runEncode();
+};
 </script>
 </body>
 </html>

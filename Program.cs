@@ -29,7 +29,7 @@ var jsonOpts = new JsonSerializerOptions
 if (args.Contains("--selftest"))
 {
     string? dir = args.SkipWhile(a => a != "--selftest").Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
-    return SelfTest.Run(dir);
+    ExitNow(SelfTest.Run(dir));
 }
 
 if (args.Contains("--make-sample"))
@@ -61,7 +61,7 @@ if (files.Count > 0)
         }
         if (result == null || !result.Symbols.Any(s => s.Success)) rc = 1;
     }
-    return rc;
+    ExitNow(rc);
 }
 
 int port = 5077;
@@ -99,6 +99,15 @@ app.MapPost("/api/decode", async (HttpRequest req) =>
     return Results.Json(payload, jsonOpts);
 });
 
+app.MapPost("/api/encode", async (HttpRequest req) =>
+{
+    var r = await JsonSerializer.DeserializeAsync<MaxiCodeDecoder.Ups.UpsEncodeRequest>(req.Body, jsonOpts) ?? new();
+    var result = await Task.Run(() => EncodeService.Run(r));
+    return Results.Json(result, jsonOpts);
+});
+
+app.MapGet("/api/lookups", () => Results.Json(new { countries = MaxiCodeDecoder.Ups.Countries.All, services = MaxiCodeDecoder.Ups.Services.All }, jsonOpts));
+
 app.MapPost("/api/text", async (HttpRequest req) =>
 {
     using var sr = new StreamReader(req.Body, Encoding.UTF8);
@@ -124,7 +133,16 @@ app.Lifetime.ApplicationStarted.Register(() =>
     }
 });
 app.Run();
+ExitNow(0);
 return 0;
+
+// Terminates immediately: avoids rare shutdown hangs of WinRT/WPF interop that could keep port 5077 blocked.
+static void ExitNow(int code)
+{
+    Console.Out.Flush();
+    Console.Error.Flush();
+    MaxiCodeDecoder.NativeExit.Terminate(code);
+}
 
 namespace MaxiCodeDecoder
 {

@@ -1,9 +1,14 @@
-# UPS MaxiCode Decoder
+# UPS MaxiCode Studio – decoder & encoder
 
-A local, offline decoder for MaxiCode (ISO/IEC 16023), the hexagon code with the bullseye
-that UPS prints on its shipping labels. It shows **every step**, the way a sorter's reader
-works through a symbol: finder → grid → modules → codewords → Reed-Solomon → characters →
-UPS fields.
+A local, offline tool for MaxiCode (ISO/IEC 16023), the hexagon code with the bullseye
+that UPS prints on its shipping labels.
+
+* **DECODE** – reads label PDFs, photos, scans and screenshots and shows **every step**, the way a
+  sorter's reader works through a symbol: finder → grid → modules → codewords → Reed-Solomon →
+  characters → UPS fields.
+* **ENCODE** – builds the MaxiCode from shipment data exactly like UPS does. Re-encoding real UPS
+  labels reproduces **all 144 codewords identically** (verified on current ups.com labels and on
+  older US labels).
 
 ## Start
 
@@ -11,11 +16,36 @@ Double-click **`start.bat`**. It opens <http://127.0.0.1:5077> in your browser. 
 console window is the decoder service; close it to stop.
 
 * First start builds the program into `app\` (needs the .NET 8 SDK, which is already on this PC).
-* Then drop an image on the page, click to choose a file, or press **Ctrl+V** to paste a
-  screenshot (e.g. the label PDF opened in a viewer, Win+Shift+S, Ctrl+V).
-* Supported: PNG, JPG, BMP, GIF, TIFF (multi-page: the first page with a MaxiCode), WebP.
+* Then drop a label **PDF** or an image on the page, click to choose a file, or press **Ctrl+V** to
+  paste a screenshot.
+* Supported: PDF (rendered with the PDF engine built into Windows), PNG, JPG, BMP, GIF, TIFF, WebP.
   Photos, scans and screenshots work; the symbol can be rotated, mirrored, skewed or on curved paper.
 * Nothing leaves the PC – the server only listens on 127.0.0.1.
+
+## Encoder (ENCODE tab)
+
+Fill in the same data a UPS shipping system writes into the MaxiCode; the symbol is generated as you type.
+
+| Field | What UPS stores |
+|---|---|
+| Postal code | Primary message. Numeric (US ZIP) → mode 2, otherwise mode 3 (max. 6 characters). Spaces/hyphens are removed (`5145 RK` → `5145RK`); a US 5-digit ZIP becomes ZIP+4 with `0000`. |
+| Country | ISO 3166 numeric (840 USA, 276 Germany, 528 Netherlands …). |
+| Class of service | 3 digits. Left empty, it is derived from the tracking number (service indicator `91` → `091`). |
+| Tracking number | Enter the full `1Z…` number. The tool checks the check digit, takes the shipper account from it and stores `1Z` + package number + check digit (10 characters), as UPS does. |
+| Shipper, SCAC, pickup day (date → Julian day), shipment ID, package n/x, weight (rounded up to whole units), address-validated flag, street (UPS leaves it empty), city, state | Secondary message, separated by `GS`. |
+
+**UPS encoder style**: *Current* matches labels from ups.com (2026). *Legacy* matches older UPS
+systems, which write one extra `LATCH B` codeword after `EOT`. *Auto* picks the style that matches
+a compared symbol.
+
+Every generated symbol is **rendered and read back by the decoder** – the status shows `VERIFIED`
+only if the data and all 144 codewords come back identical.
+
+* **Download PNG** (203 / 300 / 600 dpi, dpi stored in the file) or **SVG** (exact millimetres,
+  ISO size 28.1 × 26.9 mm at module X = 0.938 mm, adjustable).
+* **Use in encoder ▸** on the decoder page copies a decoded label into the encoder and compares all
+  144 codewords with the original UPS symbol (`IDENTICAL TO THE SCANNED UPS SYMBOL`).
+* **Raw data**: encode any data string (`<RS>`, `<GS>`, `<EOT>` escapes) instead of the fields.
 
 ## What you see
 
@@ -80,5 +110,5 @@ app\MaxiCodeDecoder.exe --selftest [folder]    built-in tests (+ optional refere
 * The class-of-service names and country names are a best-effort lookup; the raw numbers are always shown.
 * The full `1Z` number is rebuilt as `1Z` + shipper number + last two digits of the service class +
   package reference. It is marked "check digit OK" only when the UPS check digit confirms it.
-* PDF files are not read directly – open the label and paste a screenshot (Ctrl+V).
+* Generated symbols are for testing and visualisation. A real shipment needs a tracking number issued by UPS.
 * See `NOTICE.txt` for third-party table attribution (ZXing, Apache-2.0).

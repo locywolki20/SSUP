@@ -38,6 +38,12 @@ public sealed class GrayImage
 
     public static List<GrayImage> Load(byte[] data, int maxFrames = 4)
     {
+        if (data.Length > 4 && data[0] == '%' && data[1] == 'P' && data[2] == 'D' && data[3] == 'F')
+        {
+            var pages = new List<GrayImage>();
+            foreach (var png in PdfRasterizer.RenderPages(data, maxFrames, 400)) pages.AddRange(Load(png, 1));
+            return pages;
+        }
         return RunSta(() =>
         {
             using var ms = new MemoryStream(data);
@@ -70,11 +76,11 @@ public sealed class GrayImage
         return new GrayImage(w, h, g);
     }
 
-    public byte[] ToPng()
+    public byte[] ToPng(double dpi = 96)
     {
         return RunSta(() =>
         {
-            var bmp = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Gray8, null, Pix, Width);
+            var bmp = BitmapSource.Create(Width, Height, dpi, dpi, PixelFormats.Gray8, null, Pix, Width);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
             using var ms = new MemoryStream();
@@ -91,8 +97,10 @@ public sealed class GrayImage
         {
             try { result = f(); }
             catch (Exception ex) { error = ex; }
+            finally { System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown(); }
         });
         t.SetApartmentState(ApartmentState.STA);
+        t.IsBackground = true;
         t.Start();
         t.Join();
         if (error != null) throw error;

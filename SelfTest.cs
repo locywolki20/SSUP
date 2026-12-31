@@ -58,6 +58,53 @@ public static class SelfTest
         var rd = SymbolDecoder.DecodeCodewords(dmg);
         Check(rd.Ok && rd.Message!.Text == UpsExpected && rd.TotalCorrected == 8, "8 damaged codewords corrected");
 
+        Console.WriteLine("Encoder:");
+        // random text over all code sets (A–E, numeric runs) must decode back identically
+        var pool = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ÀÉÎÕÜßàéîõüÿ¡¿©®°±µ¶×÷\u001C\u001D\u001E\u0004\r\n\t";
+        int encOk = 0, encN = 400;
+        for (int t = 0; t < encN; t++)
+        {
+            var sb = new StringBuilder();
+            int len = rnd.Next(1, 60);
+            while (sb.Length < len)
+            {
+                if (rnd.Next(6) == 0) sb.Append(rnd.Next(100000000, 999999999).ToString().Substring(0, rnd.Next(1, 10)));
+                else if (rnd.Next(4) == 0) { char c = pool[rnd.Next(pool.Length)]; sb.Append(c, rnd.Next(1, 6)); }
+                else sb.Append(pool[rnd.Next(pool.Length)]);
+            }
+            string txt = sb.ToString();
+            int mode = t % 3 == 0 ? 5 : 4;
+            var e = MaxiEncoder.Encode(txt, mode, t % 2 == 0);
+            if (!e.Ok) { if (e.Errors.All(x => x.StartsWith("Message too long"))) encOk++; continue; }
+            var back = SymbolDecoder.DecodeCodewords(e.Codewords);
+            if (back.Ok && back.Message!.Text == txt) encOk++;
+            else Console.WriteLine($"       mismatch: {MaxiTables.Visible(txt)} → {MaxiTables.Visible(back.Message?.Text ?? back.Error ?? "")}");
+        }
+        Check(encOk == encN, $"{encOk}/{encN} random texts (all code sets, numeric shift) encode → decode identically");
+
+        // UPS shipments: build → encode → render → read the image back
+        int upsOk = 0, upsN = 40;
+        string[] cities = { "NEW YORK", "BREDA", "REGENSBURG", "MUENCHEN", "LONDON", "TORONTO", "PARIS" };
+        for (int t = 0; t < upsN; t++)
+        {
+            bool us = t % 3 == 0;
+            var req = new Ups.UpsEncodeRequest
+            {
+                Postal = us ? rnd.Next(10000, 99999).ToString() : $"{rnd.Next(1000, 9999)} {(char)('A' + rnd.Next(26))}{(char)('A' + rnd.Next(26))}",
+                Country = us ? "840" : new[] { "528", "276", "826", "124", "250" }[rnd.Next(5)],
+                Service = new[] { "001", "002", "003", "011", "091", "068", "065" }[rnd.Next(7)],
+                Tracking = "1Z" + RandomUpsBody(rnd),
+                PickupDay = rnd.Next(1, 366).ToString(), PackageN = "1", PackageX = rnd.Next(1, 30).ToString(),
+                Weight = (rnd.NextDouble() * 40).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                AddrValid = rnd.Next(2) == 0 ? "Y" : "N", City = cities[rnd.Next(cities.Length)], State = rnd.Next(3) == 0 ? "" : "NY",
+                Street = rnd.Next(3) == 0 ? "634 ALPHA DR" : "", Dpi = new[] { 203, 300, 600 }[rnd.Next(3)],
+            };
+            dynamic res = EncodeService.Run(req);
+            if (res.ok && res.verify.ok) upsOk++;
+            else Console.WriteLine($"       UPS encode failed: {string.Join("; ", (List<string>)res.errors)}");
+        }
+        Check(upsOk == upsN, $"{upsOk}/{upsN} UPS shipments encoded, rendered (203/300/600 dpi) and read back identically");
+
         Console.WriteLine("Synthetic images (random rotation / mirror / scale / perspective / blur / noise):");
         int imgOk = 0, imgN = 60;
         var fails = new List<string>();
@@ -106,8 +153,9 @@ public static class SelfTest
         if (refDir != null && Directory.Exists(refDir))
         {
             Console.WriteLine($"Reference images in {refDir}:");
+            int reTotal = 0, reSame = 0;
             foreach (var f in Directory.EnumerateFiles(refDir, "*.*", SearchOption.AllDirectories)
-                         .Where(f => Regex.IsMatch(f, @"\.(png|jpe?g|gif|bmp|tif|tiff|webp)$", RegexOptions.IgnoreCase)).OrderBy(f => f))
+                         .Where(f => Regex.IsMatch(f, @"\.(png|jpe?g|gif|bmp|tif|tiff|webp|pdf)$", RegexOptions.IgnoreCase)).OrderBy(f => f))
             {
                 string? expected = Expected(f);
                 ReadResult? rr;
@@ -115,12 +163,28 @@ public static class SelfTest
                 catch (Exception ex) { Check(false, $"{Rel(refDir, f)}: {ex.Message}"); continue; }
                 var sym = rr.Symbols.FirstOrDefault(s => s.Success);
                 string got = sym?.Decode?.Message?.Text ?? "";
+                if (sym != null)
+                {
+                    string style = "current";
+                    var re = MaxiEncoder.Encode(got, sym.Decode!.Mode);
+                    int same = re.Ok ? Enumerable.Range(0, 144).Count(i => re.Codewords[i] == sym.Decode.Codewords[i]) : 0;
+                    if (same < 144)
+                    {
+                        var re2 = MaxiEncoder.Encode(got, sym.Decode.Mode, true, legacyPad: true);
+                        int same2 = re2.Ok ? Enumerable.Range(0, 144).Count(i => re2.Codewords[i] == sym.Decode.Codewords[i]) : 0;
+                        if (same2 > same) { same = same2; style = "legacy"; }
+                    }
+                    bool upsMade = got.Contains("\u001DUPSN\u001D");
+                    if (upsMade) { reTotal++; if (same == 144) reSame++; }
+                    Console.WriteLine($"       re-encode {Rel(refDir, f)}: {same}/144 codewords identical with '{style}' style{(upsMade ? " (real UPS symbol)" : " (other encoder)")}");
+                }
                 if (expected != null && expected.StartsWith("HEX:")) { expected = expected.Substring(4); got = sym?.Decode?.Message?.RawHex ?? ""; }
                 if (expected == null)
                     Check(sym != null, $"{Rel(refDir, f)} → {(sym != null ? MaxiTables.Visible(got) : rr.Error)}");
                 else
                     Check(got == expected, $"{Rel(refDir, f)} → {(sym != null ? MaxiTables.Visible(got) : rr.Error)}" + (got == expected ? "" : $"   expected {MaxiTables.Visible(expected)}"));
             }
+            if (reTotal > 0) Check(reSame == reTotal, $"{reSame}/{reTotal} real UPS symbols re-encoded with all 144 codewords identical");
         }
 
         Console.WriteLine(_fail == 0 ? "ALL TESTS PASSED" : $"{_fail} TEST(S) FAILED");
@@ -128,6 +192,19 @@ public static class SelfTest
     }
 
     private static string Rel(string dir, string f) => Path.GetRelativePath(dir, f);
+
+    /// <summary>16 characters after "1Z": shipper (6) + service indicator (2) + package (7) + valid check digit.</summary>
+    private static string RandomUpsBody(Random rnd)
+    {
+        const string an = "0123456789ABCDEFGHJKLMNPRSTUVWXYZ";
+        var sb = new StringBuilder();
+        for (int i = 0; i < 6; i++) sb.Append(an[rnd.Next(an.Length)]);
+        sb.Append(rnd.Next(0, 99).ToString("00"));
+        sb.Append(rnd.Next(0, 9999999).ToString("0000000"));
+        for (int c = 0; c <= 9; c++)
+            if (Ups.UpsParser.CheckDigitOk("1Z" + sb + c)) return sb.ToString() + c;
+        return sb + "0";
+    }
 
     /// <summary>Synthetic shipping label: text blocks, a 1D barcode, frame lines and the MaxiCode.</summary>
     private static GrayImage MakeLabel(int[] cw, int W, int H, double X, double angle, double mx, double my)

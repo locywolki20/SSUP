@@ -4,100 +4,23 @@ using System.Linq;
 
 namespace MaxiCodeDecoder.Core;
 
-/// <summary>Minimal MaxiCode encoder + renderer used by the self-test (code sets A/B + SHIFT E only).</summary>
+/// <summary>Distorted test-image renderer used by the self-test (encoding is done by MaxiEncoder).</summary>
 public static class TestEncoder
 {
-    private static int IndexIn(int set, char ch)
-    {
-        var t = MaxiTables.CodeSets[set];
-        for (int i = 0; i < 64; i++) if (t[i] == ch) return i;
-        return -1;
-    }
-
-    public static List<int> EncodeText(string s)
-    {
-        var o = new List<int>();
-        int set = 0;
-        for (int i = 0; i < s.Length; i++)
-        {
-            char ch = s[i];
-            int a = IndexIn(0, ch), b = IndexIn(1, ch);
-            if (set == 0 && a >= 0) o.Add(a);
-            else if (set == 1 && b >= 0) o.Add(b);
-            else if (a >= 0) { o.Add(63); set = 0; o.Add(a); }
-            else if (b >= 0)
-            {
-                bool nextB = i + 1 < s.Length && IndexIn(0, s[i + 1]) < 0 && IndexIn(1, s[i + 1]) >= 0;
-                if (nextB) { o.Add(63); set = 1; o.Add(b); }
-                else { o.Add(59); o.Add(b); }
-            }
-            else
-            {
-                int e = IndexIn(4, ch);
-                if (e < 0) throw new ArgumentException($"char U+{(int)ch:X4} not supported by test encoder");
-                o.Add(62); o.Add(e);
-            }
-        }
-        return o;
-    }
-
-    private static void SetBits(int[] dw, int[] bits, long value)
-    {
-        for (int i = 0; i < bits.Length; i++)
-        {
-            int bit = bits[i] - 1;
-            if (((value >> (bits.Length - 1 - i)) & 1) != 0) dw[bit / 6] |= 1 << (5 - bit % 6);
-        }
-    }
-
     public static int[] EncodeScm(int mode, string postal, int country, int service, string secondary)
     {
-        var prim = new int[10];
-        if (mode == 2)
-        {
-            SetBits(prim, MaxiTables.PostCode2Bits, long.Parse(postal));
-            SetBits(prim, MaxiTables.PostCode2LengthBits, postal.Length);
-        }
-        else
-        {
-            string p = postal.PadRight(6).Substring(0, 6);
-            for (int i = 0; i < 6; i++) SetBits(prim, MaxiTables.PostCode3Bits[i], IndexIn(0, p[i]));
-        }
-        SetBits(prim, MaxiTables.CountryBits, country);
-        SetBits(prim, MaxiTables.ServiceBits, service);
-        SetBits(prim, MaxiTables.ModeBits, mode);
-        var sec = EncodeText(secondary);
-        return Assemble(prim, sec, 84);
+        var errors = new List<string>();
+        var data = MaxiEncoder.EncodeText(secondary, true, errors);
+        if (errors.Count > 0) throw new ArgumentException(errors[0]);
+        return MaxiEncoder.Assemble(MaxiEncoder.PrimaryScm(mode, postal, country, service), data, 84);
     }
 
     public static int[] EncodeStandard(int mode, string text)
     {
-        var all = new List<int> { mode };
-        all.AddRange(EncodeText(text));
-        int secData = mode == 5 ? 68 : 84;
-        if (all.Count > 10 + secData) throw new ArgumentException("text too long");
-        while (all.Count < 10 + secData) all.Add(33);
-        return Assemble(all.Take(10).ToArray(), all.Skip(10).ToList(), secData);
+        var r = MaxiEncoder.Encode(text, mode);
+        if (!r.Ok) throw new ArgumentException(string.Join("; ", r.Errors));
+        return r.Codewords;
     }
-
-    private static int[] Assemble(int[] prim10, List<int> sec, int secData)
-    {
-        if (sec.Count > secData) throw new ArgumentException("message too long");
-        sec = sec.ToList();
-        while (sec.Count < secData) sec.Add(33);
-        var cw = new int[144];
-        var p = ReedSolomon64.Encode(prim10, 10);
-        Array.Copy(p, cw, 20);
-        int ecc = 124 - secData;
-        for (int parity = 0; parity < 2; parity++)
-        {
-            var d = Enumerable.Range(0, secData / 2).Select(j => sec[2 * j + parity]).ToArray();
-            var blk = ReedSolomon64.Encode(d, ecc / 2);
-            for (int j = 0; j < blk.Length; j++) cw[20 + 2 * j + parity] = blk[j];
-        }
-        return cw;
-    }
-
     /// <summary>Renders the symbol. H maps symbol units (relative to the bullseye centre) to image pixels.</summary>
     public static GrayImage Render(int[] codewords, int width, int height, double[,] H, double blur, double noise, int seed, double ink = 0)
     {

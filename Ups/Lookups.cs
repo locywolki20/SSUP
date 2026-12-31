@@ -19,12 +19,16 @@ public static class Services
         ["054"] = "UPS Worldwide Express Plus",
         ["059"] = "UPS 2nd Day Air A.M.",
         ["065"] = "UPS Worldwide Saver",
+        ["068"] = "UPS Standard (seen on EU labels)",
+        ["091"] = "UPS Standard (seen on EU labels)",
         ["070"] = "UPS Access Point Economy",
         ["071"] = "UPS Worldwide Express Freight Midday",
         ["072"] = "UPS Worldwide Economy DDP",
         ["074"] = "UPS Express 12:00",
         ["096"] = "UPS Worldwide Express Freight",
     };
+
+    public static IReadOnlyDictionary<string, string> All => Map;
 
     public static string Name(string code) => Map.TryGetValue(code, out var n) ? $"{code} = {n}" : $"{code} (unknown class of service)";
 }
@@ -53,6 +57,8 @@ public static class Countries
         ["068"] = "Bolivia", ["862"] = "Venezuela", ["188"] = "Costa Rica", ["591"] = "Panama", ["320"] = "Guatemala",
         ["214"] = "Dominican Republic", ["388"] = "Jamaica", ["780"] = "Trinidad and Tobago",
     };
+
+    public static IReadOnlyDictionary<string, string> All => Map;
 
     public static string Name(string code) => Map.TryGetValue(code, out var n) ? $"{code} = {n}" : $"{code}";
 }
